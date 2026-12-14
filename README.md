@@ -1,0 +1,33 @@
+# 우리반 톡방 (1단계)
+
+국어 「예절을 지키며 온라인 대화하기」 수업용 임시 채팅방. 로그인 없이 입장 코드 + 교사 승인, 방 닫기 시 대화 전체 삭제.
+
+## 1단계에 들어 있는 것
+- 교사: 이메일 로그인 → 방 열기(6자리 코드) → 입장 승인/모두 승인/내보내기 → 전체방 대화(그림말, 메시지 숨기기) → 방 닫기(전체 삭제)
+- 학생: 코드 + 번호 + 이름 → 승인 대기 → 전체방 대화(그림말) → 새로고침해도 이어서 입장
+- 보안 규칙(`database.rules.json`): 승인된 학생만 자기 방을 읽고 쓰기, 교사만 모든 방 접근
+- (2단계 대비) 규칙에는 모둠방 g1~g9, 공지(notices) 구조가 이미 포함
+
+## Firebase 준비 (약 5분)
+1. 새 프로젝트 만들기 (Analytics 끄기, Spark 무료 플랜 유지)
+2. Build → Realtime Database 만들기 (위치: asia-southeast1)
+3. Build → Authentication → 로그인 방법: **익명**, **이메일/비밀번호** 사용 설정
+4. Authentication → 사용자 → 교사 계정 추가(이메일/비밀번호)
+5. 프로젝트 설정 → 웹 앱 추가 → firebaseConfig 값을 `.env.local`(또는 Vercel 환경변수)에 입력 (`.env.local.example` 참고)
+6. **`database.rules.json` 안의 `TEACHER_EMAIL@example.com` 4곳을 교사 이메일로 바꾼 뒤** 규칙 배포:
+   `npx firebase deploy --only database --project <프로젝트ID>`
+   (또는 콘솔 Realtime Database → 규칙 탭에 붙여넣기)
+
+## 실행
+```
+npm install
+npm run dev        # http://localhost:3000  (학생)  /teacher (교사)
+```
+
+## 테스트
+- 규칙 테스트(16개): `npm run test:rules`
+- 브라우저 E2E: `tests/e2e.cjs` (에뮬레이터 + 빌드된 앱 필요, 교사 이메일 `teacher@test.dev` 규칙으로 실행)
+
+## 알아둘 점
+- 방 닫기를 깜빡하면 다음 로그인 때 24시간 지난 방을 자동 삭제합니다(서버 자동 삭제는 무료 플랜에서 불가).
+- 실명 대신 번호 + 별명을 쓰게 하세요.

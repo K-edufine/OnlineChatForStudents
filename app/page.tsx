@@ -1,0 +1,157 @@
+'use client'
+import { useEffect, useRef, useState } from 'react'
+import { onAuthStateChanged, signInAnonymously, signOut, User } from 'firebase/auth'
+import {
+  limitToLast, onChildAdded, onChildChanged, onDisconnect, onValue, push, query, ref, get, set, serverTimestamp,
+} from 'firebase/database'
+import Link from 'next/link'
+import { auth, db } from '@/lib/firebase'
+import { Msg, normalizeCode } from '@/lib/util'
+import Chat from '@/components/Chat'
+
+type Step = 'join' | 'wait' | 'chat' | 'closed'
+type Status = { approved: boolean; room: string } | null
+
+export default function StudentPage() {
+  const [user, setUser] = useState<User | null>(null)
+  const [step, setStep] = useState<Step>('join')
+  const [code, setCode] = useState('')
+  const [num, setNum] = useState('')
+  const [name, setName] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState<Status>(null)
+  const [messages, setMessages] = useState<Msg[]>([])
+  const [topics, setTopics] = useState<Record<string, string>>({})
+  const me = useRef({ num: '', name: '' })
+
+  useEffect(() => onAuthStateChanged(auth, setUser), [])
+
+  // 새로고침 후 이어서 입장
+  useEffect(() => {
+    if (!user || user.email) return
+    const saved = sessionStorage.getItem('talkroom') // {code,num,name}
+    if (!saved || step !== 'join') return
+    const s = JSON.parse(saved)
+    setCode(s.code); setNum(s.num); setName(s.name)
+    me.current = { num: s.num, name: s.name }
+    get(ref(db, `rooms/${s.code}/students/${user.uid}/profile`)).then((snap) => {
+      if (snap.exists()) setStep('wait'); else sessionStorage.removeItem('talkroom')
+    }).catch(() => sessionStorage.removeItem('talkroom'))
+  }, [user, step])
+
+  // 승인/배정 상태 구독 + 방 닫힘 감지 + 접속 표시
+  useEffect(() => {
+    if (!user || (step !== 'wait' && step !== 'chat')) return
+    const c = normalizeCode(code)
+    const offStatus = onValue(ref(db, `rooms/${c}/students/${user.uid}/status`), (s) => {
+      const v = s.val() as Status
+      setStatus(v)
+      setStep((cur) => (cur === 'join' || cur === 'closed' ? cur : v?.approved ? 'chat' : 'wait'))
+    }, () => {})
+    const offProfile = onValue(ref(db, `rooms/${c}/students/${user.uid}/profile`), (s) => {
+      if (!s.exists()) {
+        sessionStorage.removeItem('talkroom')
+        setStatus(null); setMessages([])
+        // 방 전체가 사라진 것이면 '닫힘', 내 정보만 지워진 것이면 '내보냄'
+        get(ref(db, `rooms/${c}/meta`)).then((m) => {
+          if (m.exists()) { setErr('선생님이 대화방에서 내보냈어요. 다시 들어오려면 선생님께 말씀드려요.'); setStep('join') }
+          else setStep('closed')
+        }).catch(() => setStep('closed'))
+      }
+    }, () => {})
+    const offMeta = onValue(ref(db, `rooms/${c}/meta`), (s) => {
+      if (!s.exists()) { setStep('closed'); sessionStorage.removeItem('talkroom') }
+      else setTopics(s.child('topics').val() ?? {})
+    }, () => {})
+    const onlineRef = ref(db, `rooms/${c}/online/${user.uid}`)
+    set(onlineRef, true).catch(() => {})
+    onDisconnect(onlineRef).set(false).catch(() => {})
+    return () => { offStatus(); offProfile(); offMeta() }
+  }, [user, step === 'join' || step === 'closed' ? 'x' : 'y', code])
+
+  // 지금 배정된 방의 메시지 구독 (방이 바뀌면 새로 구독)
+  const room = status?.approved ? status.room : null
+  useEffect(() => {
+    if (!user || !room) { setMessages([]); return }
+    setMessages([])
+    const q = query(ref(db, `rooms/${normalizeCode(code)}/messages/${room}`), limitToLast(200))
+    const toMsg = (s: any): Msg => ({ id: s.key, ...s.val() })
+    const a = onChildAdded(q, (s) => setMessages((p) => [...p.filter((m) => m.id !== s.key), toMsg(s)].sort((x, y) => x.ts - y.ts)), () => {})
+    const b = onChildChanged(q, (s) => setMessages((p) => p.map((m) => (m.id === s.key ? toMsg(s) : m))), () => {})
+    return () => { a(); b() }
+  }, [user?.uid, room, code])
+
+  async function join(e: React.FormEvent) {
+    e.preventDefault()
+    setErr(''); setBusy(true)
+    try {
+      const c = normalizeCode(code)
+      if (c.length !== 6) throw new Error('입장 코드는 6자리예요.')
+      const n = num.trim(), nm = name.trim()
+      if (!n || !nm) throw new Error('번호와 이름을 써 주세요.')
+      const u = user ?? (await signInAnonymously(auth)).user
+      const meta = await get(ref(db, `rooms/${c}/meta`))
+      if (!meta.exists() || meta.child('state').val() !== 'open') throw new Error('입장 코드가 맞는지 확인해 주세요.')
+      await set(ref(db, `rooms/${c}/students/${u.uid}/profile`), { num: n, name: nm, joinedAt: serverTimestamp() })
+      me.current = { num: n, name: nm }
+      sessionStorage.setItem('talkroom', JSON.stringify({ code: c, num: n, name: nm }))
+      setCode(c); setStep('wait')
+    } catch (e: any) {
+      setErr(e?.message?.includes('PERMISSION') ? '들어갈 수 없어요. 선생님께 말씀드려 주세요.' : e?.message ?? '문제가 생겼어요.')
+    } finally { setBusy(false) }
+  }
+
+  async function send(text: string) {
+    if (!user || !room) return
+    await push(ref(db, `rooms/${normalizeCode(code)}/messages/${room}`), {
+      uid: user.uid, num: me.current.num, name: me.current.name, text, ts: serverTimestamp(),
+    })
+  }
+
+  async function leave() {
+    sessionStorage.removeItem('talkroom')
+    await signOut(auth)
+    setStep('join'); setStatus(null); setMessages([])
+  }
+
+  if (step === 'closed') return (
+    <main><div className="card"><h1>오늘 대화는 여기까지! 👋</h1><p>대화 내용은 모두 지워졌어요.</p><button className="primary" onClick={leave}>처음으로</button></div></main>
+  )
+
+  if (step === 'wait') return (
+    <main><div className="card">
+      <h1>선생님이 확인하고 있어요 ⏳</h1>
+      <p>{me.current.num}번 {me.current.name}, 잠시만 기다려 주세요.</p>
+      <p className="muted">허락을 받으면 저절로 대화방이 열려요.</p>
+      <button onClick={leave}>취소</button>
+    </div></main>
+  )
+
+  if (step === 'chat') {
+    const title = room === 'all' ? '💬 전체 대화방' : `📌 ${topics[room ?? ''] ?? room} 모둠방`
+    return (
+      <main>
+        <Chat title={title} messages={messages} meUid={user?.uid ?? ''} onSend={send} />
+        <p className="muted">공손한 표현과 그림말을 사용해요. 선생님도 함께 보고 있어요.</p>
+      </main>
+    )
+  }
+
+  return (
+    <main>
+      <h1>💬 우리반 톡방</h1>
+      <form className="card" onSubmit={join}>
+        <label>입장 코드 (6자리)</label>
+        <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={6} autoCapitalize="characters" placeholder="ABC123" />
+        <label>번호</label>
+        <input value={num} onChange={(e) => setNum(e.target.value.replace(/\D/g, ''))} maxLength={2} inputMode="numeric" placeholder="7" />
+        <label>이름 (또는 별명)</label>
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={8} placeholder="지우" />
+        {err && <div className="err">{err}</div>}
+        <p><button className="primary" disabled={busy}>들어가기</button></p>
+      </form>
+      <p className="muted"><Link href="/teacher">선생님 입구</Link></p>
+    </main>
+  )
+}

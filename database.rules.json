@@ -1,0 +1,84 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "teacherRooms": {
+      "$tuid": {
+        ".read": "auth != null && auth.uid === $tuid && auth.token.email === 'TEACHER_EMAIL@example.com'",
+        ".write": "auth != null && auth.uid === $tuid && auth.token.email === 'TEACHER_EMAIL@example.com'"
+      }
+    },
+
+    "rooms": {
+      "$code": {
+        ".read": "auth != null && auth.token.email === 'TEACHER_EMAIL@example.com'",
+        ".write": "auth != null && auth.token.email === 'TEACHER_EMAIL@example.com'",
+
+        "meta": {
+          ".read": "auth != null",
+          ".validate": "newData.hasChildren(['state', 'createdAt'])",
+          "state": { ".validate": "newData.isString() && (newData.val() === 'open' || newData.val() === 'closed')" },
+          "createdAt": { ".validate": "newData.isNumber()" },
+          "topics": { ".validate": true },
+          "$other": { ".validate": false }
+        },
+
+        "students": {
+          "$uid": {
+            "profile": {
+              ".read": "auth != null && auth.uid === $uid",
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms/' + $code + '/meta/state').val() === 'open' && root.child('rooms/' + $code + '/students/' + $uid + '/status/approved').val() !== true",
+              ".validate": "newData.hasChildren(['num', 'name']) && newData.child('num').isString() && newData.child('num').val().length >= 1 && newData.child('num').val().length <= 3 && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 8 && newData.child('joinedAt').val() === now",
+              "num": { ".validate": true },
+              "name": { ".validate": true },
+              "joinedAt": { ".validate": true },
+              "$other": { ".validate": false }
+            },
+            "status": {
+              ".read": "auth != null && auth.uid === $uid",
+              ".validate": "newData.hasChildren(['approved', 'room'])",
+              "approved": { ".validate": "newData.isBoolean()" },
+              "room": { ".validate": "newData.isString() && newData.val().matches(/^(all|g[1-9])$/)" },
+              "$other": { ".validate": false }
+            }
+          }
+        },
+
+        "online": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms/' + $code + '/students/' + $uid + '/profile').exists()",
+            ".validate": "newData.isBoolean()"
+          }
+        },
+
+        "notices": {
+          ".read": "auth != null && root.child('rooms/' + $code + '/students/' + auth.uid + '/status/approved').val() === true",
+          "$nid": {
+            ".validate": "newData.hasChildren(['text', 'ts']) && newData.child('text').isString() && newData.child('text').val().length <= 200",
+            "text": { ".validate": true },
+            "ts": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "messages": {
+          "$room": {
+            ".read": "auth != null && root.child('rooms/' + $code + '/students/' + auth.uid + '/status/approved').val() === true && root.child('rooms/' + $code + '/students/' + auth.uid + '/status/room').val() === $room",
+            "$mid": {
+              ".write": "auth != null && !data.exists() && newData.exists() && root.child('rooms/' + $code + '/meta/state').val() === 'open' && root.child('rooms/' + $code + '/students/' + auth.uid + '/status/approved').val() === true && root.child('rooms/' + $code + '/students/' + auth.uid + '/status/room').val() === $room",
+              ".validate": "newData.hasChildren(['uid', 'num', 'name', 'text', 'ts']) && (data.exists() || newData.child('uid').val() === auth.uid) && newData.child('num').isString() && newData.child('num').val().length <= 3 && newData.child('name').isString() && newData.child('name').val().length <= 8 && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 200 && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now)",
+              "uid": { ".validate": true },
+              "num": { ".validate": true },
+              "name": { ".validate": true },
+              "text": { ".validate": true },
+              "ts": { ".validate": true },
+              "hidden": { ".validate": "newData.isBoolean()" },
+              "$other": { ".validate": false }
+            }
+          }
+        }
+      }
+    }
+  }
+}
