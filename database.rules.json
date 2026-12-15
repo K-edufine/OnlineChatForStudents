@@ -25,6 +25,7 @@
           },
           "phase": { ".validate": "newData.isString() && (newData.val() === 'all' || newData.val() === 'groups')" },
           "selfSelect": { ".validate": "newData.isBoolean()" },
+          "allowImages": { ".validate": "newData.isBoolean()" },
           "$other": { ".validate": false }
         },
 
@@ -69,6 +70,16 @@
           }
         },
 
+        "images": {
+          "$room": {
+            ".read": "auth != null && root.child('rooms/' + $code + '/students/' + auth.uid + '/status/approved').val() === true && root.child('rooms/' + $code + '/students/' + auth.uid + '/status/room').val() === $room",
+            "$mid": {
+              ".write": "auth != null && !data.exists() && newData.exists() && root.child('rooms/' + $code + '/meta/state').val() === 'open' && root.child('rooms/' + $code + '/meta/allowImages').val() === true && root.child('rooms/' + $code + '/students/' + auth.uid + '/status/approved').val() === true && root.child('rooms/' + $code + '/students/' + auth.uid + '/status/room').val() === $room",
+              ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length <= 180000"
+            }
+          }
+        },
+
         "messages": {
           "$room": {
             ".read": "auth != null && root.child('rooms/' + $code + '/students/' + auth.uid + '/status/approved').val() === true && root.child('rooms/' + $code + '/students/' + auth.uid + '/status/room').val() === $room",
@@ -81,6 +92,7 @@
               "text": { ".validate": true },
               "ts": { ".validate": true },
               "hidden": { ".validate": "newData.isBoolean()" },
+              "img": { ".validate": "newData.val() === true && root.child('rooms/' + $code + '/images/' + $room + '/' + $mid).exists()" },
               "$other": { ".validate": false }
             }
           }

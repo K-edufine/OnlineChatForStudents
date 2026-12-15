@@ -109,6 +109,48 @@ async function main() {
   await s1.waitForSelector('.banner', { state: 'detached' })
   console.log('notice ok')
 
+  // ===== 사진·그림 =====
+  assert.equal(await s1.getByRole('button', { name: '📷 사진' }).count(), 0, '스위치가 꺼져 있으면 버튼이 없다')
+  await t.getByLabel('사진·그림 보내기 허용').check()
+  await s1.getByRole('button', { name: '📷 사진' }).waitFor()
+  await s1.getByRole('button', { name: '🎨 그림' }).waitFor()
+  // 큰 사진(2400x1800 PNG)을 올리면 줄어서 올라간다
+  const b64 = await s1.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 2400; c.height = 1800
+    const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 2400, 1800)
+    g.addColorStop(0, '#ff4f9a'); g.addColorStop(1, '#2f8bff'); x.fillStyle = g; x.fillRect(0, 0, 2400, 1800)
+    for (let i = 0; i < 3000; i++) { x.fillStyle = `hsl(${Math.random() * 360},80%,60%)`; x.fillRect(Math.random() * 2400, Math.random() * 1800, 30, 30) }
+    return c.toDataURL('image/png').split(',')[1]
+  })
+  await s1.locator('input[type=file]').setInputFiles({ name: 'big.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') })
+  await t.waitForSelector('.chat img.msg-img')
+  const dim = await t.locator('.chat img.msg-img').first().evaluate((i) => ({ w: i.naturalWidth, h: i.naturalHeight, len: i.src.length }))
+  assert.ok(dim.w > 0 && dim.w <= 800 && dim.len <= 150000, 'resized: ' + JSON.stringify(dim))
+  await s1.waitForSelector('.chat img.msg-img')
+  assert.equal(await s2.locator('img.msg-img').count(), 0, '다른 모둠에는 안 보인다')
+  await s1.locator('.chat img.msg-img').first().click()
+  await s1.waitForSelector('.overlay img.zoom-img'); await s1.locator('.overlay').click(); await s1.waitForSelector('.overlay', { state: 'detached' })
+  console.log('photo upload + resize + zoom ok', JSON.stringify(dim))
+  // 그림판
+  await s1.getByRole('button', { name: '🎨 그림' }).click()
+  const cvs = s1.locator('.draw-canvas'); await cvs.waitFor()
+  const box = await cvs.boundingBox()
+  await s1.mouse.move(box.x + 40, box.y + 40); await s1.mouse.down()
+  await s1.mouse.move(box.x + 200, box.y + 150, { steps: 8 }); await s1.mouse.move(box.x + 300, box.y + 60, { steps: 8 }); await s1.mouse.up()
+  await s1.locator('.drawpad button.primary').click()
+  await t.waitForFunction(() => document.querySelectorAll('.chat img.msg-img').length >= 2)
+  console.log('drawing ok')
+  // 숨기기: 사진 메시지가 숨겨지고 학생 화면에서도 사라진다
+  await t.locator('.msg', { has: t.locator('img.msg-img') }).first().locator('text=숨기기').click()
+  await s1.waitForFunction(() => document.querySelectorAll('.chat img.msg-img').length === 1)
+  console.log('hide image ok')
+  // 스위치를 끄면 학생 버튼이 사라지고, 교사는 계속 보낼 수 있다
+  await t.getByLabel('사진·그림 보내기 허용').uncheck()
+  await s1.getByRole('button', { name: '📷 사진' }).waitFor({ state: 'detached' })
+  await t.locator('input[type=file]').setInputFiles({ name: 'small.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') })
+  await s1.waitForFunction(() => document.querySelectorAll('.chat img.msg-img').length === 2)
+  console.log('switch off + teacher photo ok')
+
   // 학생 스스로 이동 + 교사 조정
   await t.getByLabel('학생이 스스로 모둠 고르기 허용').check()
   await s1.waitForSelector('text=모둠을 골라요')

@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, User } from 'firebase/auth'
 import {
   get, limitToLast, onChildAdded, onChildChanged, onValue, push, query, ref, remove, serverTimestamp, set, update,
@@ -10,7 +10,7 @@ import { Msg, makeCode } from '@/lib/util'
 import Chat from '@/components/Chat'
 
 type Stu = { profile?: { num: string; name: string }; status?: { approved: boolean; room: string } }
-type Meta = { state?: string; phase?: string; selfSelect?: boolean; topics?: Record<string, string> }
+type Meta = { state?: string; phase?: string; selfSelect?: boolean; allowImages?: boolean; topics?: Record<string, string> }
 const DAY = 24 * 60 * 60 * 1000
 const GROUP_KEYS = ['g1', 'g2', 'g3', 'g4', 'g5']
 const ALL_KEYS = ['all', ...GROUP_KEYS]
@@ -201,7 +201,22 @@ export default function TeacherPage() {
   const sendT = async (text: string) => {
     await push(ref(db, `rooms/${code}/messages/${focus}`), { uid: user!.uid, num: 'T', name: '선생님', text, ts: serverTimestamp() })
   }
-  const hide = (id: string) => set(ref(db, `rooms/${code}/messages/${focus}/${id}/hidden`), true)
+  // 숨기기: 사진 메시지는 사진 데이터도 함께 지워서 학생들이 받아볼 수 없게 해요
+  const hide = async (id: string) => {
+    const m = (msgs[focus] ?? []).find((x) => x.id === id)
+    await set(ref(db, `rooms/${code}/messages/${focus}/${id}/hidden`), true)
+    if (m?.img) await remove(ref(db, `rooms/${code}/images/${focus}/${id}`))
+  }
+  const toggleImages = (v: boolean) => set(ref(db, `rooms/${code}/meta/allowImages`), v)
+  async function sendImageT(dataUrl: string, kind: 'photo' | 'draw') {
+    const mref = push(ref(db, `rooms/${code}/messages/${focus}`))
+    await set(ref(db, `rooms/${code}/images/${focus}/${mref.key}`), dataUrl)
+    await set(mref, { uid: user!.uid, num: 'T', name: '선생님', text: kind === 'draw' ? '🎨 그림' : '📷 사진', img: true, ts: serverTimestamp() })
+  }
+  const getImageT = useCallback(async (id: string) => {
+    const s = await get(ref(db, `rooms/${code}/images/${focus}/${id}`))
+    return s.exists() ? (s.val() as string) : null
+  }, [code, focus])
 
   // ----- 대화 내려받기 (방별 txt 하나로) -----
   async function download() {
@@ -262,6 +277,10 @@ export default function TeacherPage() {
         <div className="row">
           <span>대기 {pending.length}명 · 입장 {approved.length}명</span>
           <span className="spacer" />
+          <label className="switch-row" style={{ margin: 0 }}>
+            <input type="checkbox" className="switch" checked={meta.allowImages === true} onChange={(e) => toggleImages(e.target.checked)} />
+            사진·그림 보내기 허용
+          </label>
           <button onClick={download}>💾 대화 내려받기</button>
           <button className="danger" onClick={closeRoom}>🔒 방 닫기</button>
         </div>
@@ -369,6 +388,7 @@ export default function TeacherPage() {
         key={focus}
         title={`💬 ${roomLabel(focus)} (교사 · 끼어들기 가능)`}
         messages={msgs[focus] ?? []} meUid={user.uid} onSend={sendT} onHide={hide} canHide
+        allowImages onSendImage={sendImageT} getImage={getImageT}
       />
     </main>
   )

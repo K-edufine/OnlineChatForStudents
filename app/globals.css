@@ -209,6 +209,27 @@ input[type='checkbox'].switch:checked::after { transform: translateX(22px); }
 .chip { flex: none; min-height: 40px; padding: 0 16px; font-size: 16px; box-shadow: 0 4px 0 #a9d0ff; }
 .chip.on { background: var(--pink); color: #fff; box-shadow: 0 4px 0 var(--pink-d); }
 
+/* 사진·그림 */
+.attach { flex: none; min-height: 48px; padding: 0 16px; font-size: 17px; background: #fff; color: var(--pink-d); box-shadow: 0 4px 0 var(--line); }
+.msg-img { display: block; max-width: min(100%, 300px); max-height: 280px; border-radius: 16px; cursor: zoom-in; }
+.bubble.imgb { padding: 6px; }
+.img-ph { width: 190px; height: 120px; display: grid; place-items: center; color: var(--ink2); font-size: 15px; text-align: center; }
+.overlay {
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; overflow-y: auto;
+  background: rgba(59, 42, 71, 0.72);
+}
+.zoom-img { max-width: 94vw; max-height: 84vh; border-radius: 22px; background: #fff; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4); }
+.zoom-hint { color: #fff; margin-top: 12px; font-size: 16px; }
+.drawpad { width: min(100%, 520px); background: #fff; border-radius: 30px; padding: 16px; border: 3px solid var(--line); box-shadow: 0 8px 0 var(--line); }
+.drawpad-title { text-align: center; color: var(--pink-d); font-size: 20px; margin-bottom: 10px; }
+.draw-canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border: 3px dashed var(--pink-l); border-radius: 20px; touch-action: none; cursor: crosshair; background: #fff; }
+.palette { display: flex; gap: 6px; flex-wrap: nowrap; justify-content: center; flex-wrap: wrap; margin: 12px 0 8px; }
+.swatch { width: 34px; height: 34px; min-height: 34px; flex: none; padding: 0; border-radius: 50%; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.15); border: 3px solid #fff; }
+.swatch.on { outline: 4px solid var(--pink); outline-offset: 1px; }
+.size { width: 46px; min-height: 46px; padding: 0; display: grid; place-items: center; }
+.size i { display: block; border-radius: 50%; background: var(--ink); }
+.size.on { background: var(--pink-l); box-shadow: 0 4px 0 var(--pink); }
+
 @media (max-width: 520px) {
   h1 { font-size: 28px; }
   .logo .l1 { font-size: 36px; }

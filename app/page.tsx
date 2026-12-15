@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { onAuthStateChanged, signInAnonymously, signOut, User } from 'firebase/auth'
 import {
   limitToLast, onChildAdded, onChildChanged, onDisconnect, onValue, push, query, ref, get, set, serverTimestamp,
@@ -24,6 +24,7 @@ export default function StudentPage() {
   const [messages, setMessages] = useState<Msg[]>([])
   const [topics, setTopics] = useState<Record<string, string>>({})
   const [selfSelect, setSelfSelect] = useState(false)
+  const [allowImages, setAllowImages] = useState(false)
   const [notice, setNotice] = useState('')
   const me = useRef({ num: '', name: '' })
 
@@ -64,7 +65,7 @@ export default function StudentPage() {
     }, () => {})
     const offMeta = onValue(ref(db, `rooms/${c}/meta`), (s) => {
       if (!s.exists()) { setStep('closed'); sessionStorage.removeItem('talkroom') }
-      else { setTopics(s.child('topics').val() ?? {}); setSelfSelect(s.child('selfSelect').val() === true) }
+      else { setTopics(s.child('topics').val() ?? {}); setSelfSelect(s.child('selfSelect').val() === true); setAllowImages(s.child('allowImages').val() === true) }
     }, () => {})
     const onlineRef = ref(db, `rooms/${c}/online/${user.uid}`)
     set(onlineRef, true).catch(() => {})
@@ -90,6 +91,22 @@ export default function StudentPage() {
     const q = query(ref(db, `rooms/${normalizeCode(code)}/notices`), limitToLast(1))
     return onValue(q, (s) => { let t = ''; s.forEach((c) => { t = c.val().text }); setNotice(t) }, () => {})
   }, [user?.uid, room, code])
+
+  // 사진·그림 보내기: 사진 데이터를 먼저 올리고, 그다음 메시지를 올려요
+  async function sendImage(dataUrl: string, kind: 'photo' | 'draw') {
+    if (!user || !room) return
+    const c = normalizeCode(code)
+    const mref = push(ref(db, `rooms/${c}/messages/${room}`))
+    await set(ref(db, `rooms/${c}/images/${room}/${mref.key}`), dataUrl)
+    await set(mref, {
+      uid: user.uid, num: me.current.num, name: me.current.name, text: kind === 'draw' ? '🎨 그림' : '📷 사진', img: true, ts: serverTimestamp(),
+    })
+  }
+  const getImage = useCallback(async (id: string) => {
+    if (!room) return null
+    const s = await get(ref(db, `rooms/${normalizeCode(code)}/images/${room}/${id}`))
+    return s.exists() ? (s.val() as string) : null
+  }, [room, code])
 
   function chooseRoom(k: string) {
     if (!user) return
@@ -164,7 +181,8 @@ export default function StudentPage() {
             ))}
           </div>
         )}
-        <Chat title={title} messages={messages} meUid={user?.uid ?? ''} onSend={send} banner={notice ? `📢 ${notice}` : undefined} />
+        <Chat title={title} messages={messages} meUid={user?.uid ?? ''} onSend={send} banner={notice ? `📢 ${notice}` : undefined}
+          allowImages={allowImages} onSendImage={sendImage} getImage={getImage} />
         <p className="muted" style={{ fontSize: 13, textAlign: 'center', margin: 0 }}>공손한 표현과 그림말을 사용해요. 선생님도 함께 보고 있어요.</p>
       </main>
     )

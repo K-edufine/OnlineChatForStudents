@@ -152,6 +152,49 @@ test('공지: 교사만 쓰고 승인된 학생만 읽는다', async () => {
   await assertSucceeds(teacher().ref(`rooms/${C}/notices`).remove())
 })
 
+const JPG = (n = 100) => 'data:image/jpeg;base64,' + 'A'.repeat(n)
+const newKey = (db, path) => db.ref(path).push().key
+
+test('사진: 허용 스위치가 꺼져 있으면 학생은 올릴 수 없다', async () => {
+  const k = newKey(stu('s1'), `rooms/${C}/images/g2`)
+  await assertFails(stu('s1').ref(`rooms/${C}/images/g2/${k}`).set(JPG()))
+  await assertFails(stu('s1').ref(`rooms/${C}/meta/allowImages`).set(true))
+})
+
+test('사진: 허용하면 자기 방에만, jpeg 형식과 크기 제한을 지켜 올릴 수 있다', async () => {
+  await assertSucceeds(teacher().ref(`rooms/${C}/meta/allowImages`).set(true))
+  const k = newKey(stu('s1'), `rooms/${C}/images/g2`)
+  await assertSucceeds(stu('s1').ref(`rooms/${C}/images/g2/${k}`).set(JPG()))
+  await assertFails(stu('s1').ref(`rooms/${C}/images/g2/${k}`).set(JPG(200)))            // 덮어쓰기 금지
+  await assertFails(stu('s1').ref(`rooms/${C}/images/g1/${newKey(stu('s1'), 'x')}`).set(JPG())) // 다른 방
+  await assertFails(stu('s1').ref(`rooms/${C}/images/g2/png1`).set('data:image/png;base64,AAAA'))
+  await assertFails(stu('s1').ref(`rooms/${C}/images/g2/big1`).set(JPG(180000)))        // 크기 초과
+  await assertFails(stu('s1').ref(`rooms/${C}/images/g2/obj1`).set({ a: 1 }))
+  await assertFails(stu('s5').ref(`rooms/${C}/images/all/s5x`).set(JPG()))              // 미승인
+})
+
+test('사진 메시지: 사진 데이터가 있어야 img:true를 쓸 수 있다', async () => {
+  await assertFails(stu('s1').ref(`rooms/${C}/messages/g2/nodata`).set({ ...msg('s1', '📷 사진'), img: true }))
+  const k = newKey(stu('s1'), `rooms/${C}/images/g2`)
+  await assertSucceeds(stu('s1').ref(`rooms/${C}/images/g2/${k}`).set(JPG()))
+  await assertSucceeds(stu('s1').ref(`rooms/${C}/messages/g2/${k}`).set({ ...msg('s1', '📷 사진'), img: true }))
+  await assertFails(stu('s1').ref(`rooms/${C}/messages/g2/${k}x`).set({ ...msg('s1', '가짜'), img: false }))
+  // 읽기: 같은 방 학생은 가능, 다른 방/미승인은 불가
+  await assertSucceeds(stu('s3').ref(`rooms/${C}/images/g2/${k}`).get())
+  await assertFails(stu('s5').ref(`rooms/${C}/images/g2/${k}`).get())
+  await assertFails(stu('s3').ref(`rooms/${C}/images/g2`).set(null))
+  // 교사: 읽기, 삭제(숨기기 때)
+  await assertSucceeds(teacher().ref(`rooms/${C}/images/g2/${k}`).get())
+  await assertSucceeds(teacher().ref(`rooms/${C}/images/g2/${k}`).remove())
+})
+
+test('사진: 교사는 스위치와 상관없이 어느 방에나 올릴 수 있고, 끄면 학생은 못 올린다', async () => {
+  await assertSucceeds(teacher().ref(`rooms/${C}/images/all/tphoto`).set(JPG()))
+  await assertSucceeds(teacher().ref(`rooms/${C}/meta/allowImages`).set(false))
+  const k = newKey(stu('s1'), `rooms/${C}/images/g2`)
+  await assertFails(stu('s1').ref(`rooms/${C}/images/g2/${k}`).set(JPG()))
+})
+
 test('방 닫기(교사 삭제) 후 데이터가 사라진다', async () => {
   await assertSucceeds(teacher().ref(`rooms/${C}`).remove())
   const snap = await teacher().ref(`rooms/${C}`).get()
