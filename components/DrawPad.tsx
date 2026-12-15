@@ -71,15 +71,17 @@ export default function DrawPad({ onClose, onSend }: { onClose: () => void; onSe
     <div className="overlay" role="dialog" aria-label="그림 그리기">
       <div className="drawpad">
         <div className="drawpad-title">🎨 그림을 그려서 보내요</div>
+        <div className="draw-body">
         <canvas ref={cv} width={W} height={H} className="draw-canvas"
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
+        <div className="draw-tools">
         <div className="palette">
           {COLORS.map((c) => (
             <button key={c} aria-label={`색 ${c}`} className={'swatch' + (!eraser && color === c ? ' on' : '')}
               style={{ background: c }} onClick={() => { setColor(c); setEraser(false) }} />
           ))}
         </div>
-        <div className="row" style={{ justifyContent: 'center' }}>
+        <div className="row tools-row" style={{ justifyContent: 'center' }}>
           {SIZES.map((s) => (
             <button key={s} className={'size' + (size === s ? ' on' : '')} aria-label={`굵기 ${s}`} onClick={() => setSize(s)}>
               <i style={{ width: s + 4, height: s + 4 }} />
@@ -90,9 +92,11 @@ export default function DrawPad({ onClose, onSend }: { onClose: () => void; onSe
           <button onClick={clearAll}>🗑 모두 지우기</button>
         </div>
         {err && <div className="err">{err}</div>}
-        <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
+        <div className="row send-row" style={{ justifyContent: 'center', marginTop: 12 }}>
           <button onClick={onClose}>취소</button>
           <button className="primary" disabled={!dirty || busy} onClick={send}>보내기</button>
+        </div>
+        </div>
         </div>
       </div>
     </div>

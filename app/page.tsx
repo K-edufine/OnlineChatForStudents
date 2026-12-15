@@ -189,7 +189,8 @@ export default function StudentPage() {
   }
 
   return (
-    <main>
+    <main className="join">
+      <div className="join-wrap">
       <div className="hero">
         <div className="scoops" aria-hidden="true"><span>🍓</span><span className="big">🍦</span><span>🍫</span></div>
         <h1 className="logo">
@@ -208,6 +209,7 @@ export default function StudentPage() {
         {err && <div className="err">{err}</div>}
         <p style={{ marginTop: 18 }}><button className="primary" style={{ width: '100%', minHeight: 52 }} disabled={busy}>들어가기</button></p>
       </form>
+      </div>
       <p className="muted center" style={{ fontSize: 14 }}><Link href="/teacher">선생님 입구</Link></p>
     </main>
   )

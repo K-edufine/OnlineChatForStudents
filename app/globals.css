@@ -211,24 +211,69 @@ input[type='checkbox'].switch:checked::after { transform: translateX(22px); }
 
 /* 사진·그림 */
 .attach { flex: none; min-height: 48px; padding: 0 16px; font-size: 17px; background: #fff; color: var(--pink-d); box-shadow: 0 4px 0 var(--line); }
-.msg-img { display: block; max-width: min(100%, 300px); max-height: 280px; border-radius: 16px; cursor: zoom-in; }
+.msg-img { display: block; width: auto; height: auto; max-width: clamp(200px, 38vw, 360px); max-height: 40dvh; object-fit: contain; border-radius: 16px; cursor: zoom-in; }
 .bubble.imgb { padding: 6px; }
 .img-ph { width: 190px; height: 120px; display: grid; place-items: center; color: var(--ink2); font-size: 15px; text-align: center; }
 .overlay {
-  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; overflow-y: auto;
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; overflow-y: auto; overscroll-behavior: contain;
   background: rgba(59, 42, 71, 0.72);
 }
-.zoom-img { max-width: 94vw; max-height: 84vh; border-radius: 22px; background: #fff; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4); }
+.zoom-img { max-width: 94vw; max-height: 80dvh; border-radius: 22px; background: #fff; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4); }
 .zoom-hint { color: #fff; margin-top: 12px; font-size: 16px; }
 .drawpad { width: min(100%, 520px); background: #fff; border-radius: 30px; padding: 16px; border: 3px solid var(--line); box-shadow: 0 8px 0 var(--line); }
 .drawpad-title { text-align: center; color: var(--pink-d); font-size: 20px; margin-bottom: 10px; }
-.draw-canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border: 3px dashed var(--pink-l); border-radius: 20px; touch-action: none; cursor: crosshair; background: #fff; }
+.draw-canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border: 3px dashed var(--pink-l); border-radius: 20px; touch-action: none; cursor: crosshair; background: #fff; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .palette { display: flex; gap: 6px; flex-wrap: nowrap; justify-content: center; flex-wrap: wrap; margin: 12px 0 8px; }
 .swatch { width: 34px; height: 34px; min-height: 34px; flex: none; padding: 0; border-radius: 50%; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.15); border: 3px solid #fff; }
 .swatch.on { outline: 4px solid var(--pink); outline-offset: 1px; }
 .size { width: 46px; min-height: 46px; padding: 0; display: grid; place-items: center; }
 .size i { display: block; border-radius: 50%; background: var(--ink); }
 .size.on { background: var(--pink-l); box-shadow: 0 4px 0 var(--pink); }
+
+/* 태블릿(갤럭시 탭) */
+@media (min-width: 600px) {
+  .swatch { width: 44px; height: 44px; min-height: 44px; }
+  .size { width: 52px; min-height: 52px; }
+  .palette { gap: 10px; }
+}
+.draw-body { display: block; }
+.join-wrap { display: block; }
+@media (min-width: 900px) {
+  main.fullh { max-width: 980px; }
+}
+/* 가로 방향 / 낮은 화면: 세로 공간 아끼기 */
+@media (orientation: landscape) and (max-height: 780px) {
+  main { padding-top: 10px; padding-bottom: 10px; }
+  main.fullh { gap: 8px; }
+  main.fullh > p.muted { display: none; }
+  .chat-title { padding: 8px 14px; font-size: 17px; }
+  .banner { margin: 6px 10px 0; padding: 6px 12px; font-size: 16px; }
+  .chat-log { padding: 10px; gap: 8px; }
+  .emoji-row { padding: 6px 10px; gap: 6px; }
+  .emoji { width: 44px; height: 44px; min-height: 44px; font-size: 22px; }
+  .attach { min-height: 44px; }
+  .input-row { padding: 6px 10px 8px; }
+  .input-row button { min-height: 48px; }
+  .input-row input { min-height: 48px; }
+  .chips { padding: 6px 10px; }
+  .chip { min-height: 40px; }
+  .msg-img { max-height: 34dvh; }
+  .join-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: center; min-height: calc(100dvh - 60px); }
+  main.join { max-width: 980px; }
+  .join-wrap .hero { padding: 0; }
+  .join-wrap .scoops { font-size: 36px; }
+  .join-wrap .scoops .big { font-size: 64px; }
+  .join-wrap .card { margin-bottom: 0; padding: 16px 20px; }
+  .join-wrap .card input { min-height: 46px; }
+  .drawpad { width: min(100%, 940px); padding: 10px 14px; border-radius: 26px; }
+  .drawpad-title { margin-bottom: 6px; font-size: 18px; }
+  .draw-body { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
+  .draw-canvas { width: min(calc((100dvh - 110px) * 4 / 3), calc(100vw - 400px)); }
+  .palette { display: grid; grid-template-columns: repeat(4, 44px); justify-content: center; margin: 0 0 8px; }
+  .tools-row { gap: 8px; }
+  .tools-row button:not(.size) { min-height: 44px; padding: 0 12px; font-size: 16px; }
+  .send-row { margin-top: 8px !important; }
+}
 
 @media (max-width: 520px) {
   h1 { font-size: 28px; }
