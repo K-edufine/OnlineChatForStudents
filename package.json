@@ -6,8 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test:rules": "firebase emulators:exec --only database --project demo-talkroom \"node --test tests/rules.test.mjs\"",
-    "deploy": "next build && firebase deploy --only database,hosting"
+    "test:rules": "node scripts/make-rules.mjs && firebase emulators:exec --only database --project demo-talkroom \"node --test tests/rules.test.mjs\"",
+    "deploy": "node scripts/make-rules.mjs --deploy && next build && firebase deploy --only database,hosting"
   },
   "dependencies": {
     "firebase": "^11.0.0",

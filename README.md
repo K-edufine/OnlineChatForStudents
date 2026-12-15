@@ -14,7 +14,7 @@
 3. Build → Authentication → 로그인 방법: **익명**, **이메일/비밀번호** 사용 설정
 4. Authentication → 사용자 → 교사 계정 추가(이메일/비밀번호)
 5. 프로젝트 설정 → 웹 앱 추가 → firebaseConfig 값을 `.env.local`(또는 Vercel 환경변수)에 입력 (`.env.local.example` 참고)
-6. **`database.rules.json` 안의 `TEACHER_EMAIL@example.com` 4곳을 교사 이메일로 바꾼 뒤** 규칙 배포:
+6. `.env.local` 에 `TEACHER_EMAIL=교사이메일` 을 넣으세요. 배포할 때 자동으로 규칙에 적용됩니다(저장소에는 이메일이 남지 않음). 규칙 배포:
    `npx firebase deploy --only database --project <프로젝트ID>`
    (또는 콘솔 Realtime Database → 규칙 탭에 붙여넣기)
 
