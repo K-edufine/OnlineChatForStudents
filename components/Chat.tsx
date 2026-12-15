@@ -54,6 +54,23 @@ export default function Chat({
   const [imgMsg, setImgMsg] = useState('')
   const canImg = !!(allowImages && onSendImage && getImage)
 
+  // 도배 막기: 학생이 5초 안에 5번 보내면 10초 쉬어요 (선생님은 제한 없음)
+  const stamps = useRef<number[]>([])
+  const [lockLeft, setLockLeft] = useState(0)
+  const locked = lockLeft > 0 && !canHide
+  useEffect(() => {
+    if (lockLeft <= 0) return
+    const id = window.setTimeout(() => setLockLeft((n) => n - 1), 1000)
+    return () => clearTimeout(id)
+  }, [lockLeft])
+  function countSend() {
+    if (canHide) return
+    const now = Date.now()
+    stamps.current = [...stamps.current.filter((t) => now - t < 5000), now]
+    if (stamps.current.length >= 5) { stamps.current = []; setLockLeft(10) }
+  }
+  const sendImageGuarded = onSendImage && (async (u: string, k: 'photo' | 'draw') => { if (locked) throw new Error('rate'); countSend(); await onSendImage(u, k) })
+
   // 채팅창 안에서만 스크롤해요 (페이지 전체가 끌려 내려가지 않게). 위로 올려 읽는 중이면 그대로 둬요.
   useEffect(() => {
     const el = log.current
@@ -81,17 +98,18 @@ export default function Chat({
   // 보내자마자 입력칸을 비워요 (느린 와이파이에서도 바로 다음 말을 쓸 수 있게). 실패하면 글을 되돌려 놔요.
   async function send() {
     const t = text.trim()
-    if (!t) return
+    if (!t || locked) return
     setText('')
+    countSend()
     try { await onSend(t) } catch { setText((cur) => cur || t) }
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
     e.target.value = ''
-    if (!f || !onSendImage) return
+    if (!f || !sendImageGuarded || locked) return
     setBusy(true); setImgMsg('📷 사진을 보내는 중…')
-    try { await onSendImage(await compressImage(f), 'photo'); setImgMsg('') }
+    try { await sendImageGuarded(await compressImage(f), 'photo'); setImgMsg('') }
     catch { setImgMsg('사진을 보낼 수 없어요. 다른 사진으로 해 볼까요?') }
     finally { setBusy(false) }
   }
@@ -154,8 +172,8 @@ export default function Chat({
       <div className="emoji-row">
         {canImg && (
           <>
-            <button className="attach" disabled={busy} onClick={() => fileRef.current?.click()}>📷 사진</button>
-            <button className="attach" disabled={busy} onClick={() => setDraw(true)}>🎨 그림</button>
+            <button className="attach" disabled={busy || locked} onClick={() => fileRef.current?.click()}>📷 사진</button>
+            <button className="attach" disabled={busy || locked} onClick={() => setDraw(true)}>🎨 그림</button>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
           </>
         )}
@@ -165,11 +183,11 @@ export default function Chat({
       </div>
       <div className="input-row">
         <input
-          value={text} maxLength={200} placeholder="기분 좋은 말을 써요 🍦"
+          value={text} maxLength={200} disabled={locked} placeholder={locked ? `너무 빨라요! ${lockLeft}초 쉬었다가 써요 ⏳` : '기분 좋은 말을 써요 🍦'}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) send() }}
         />
-        <button className="primary" onClick={send} disabled={!text.trim()} aria-label="보내기">보내기</button>
+        <button className="primary" onClick={send} disabled={!text.trim() || locked} aria-label="보내기">보내기</button>
       </div>
       {sheetMsg && board && (
         <div className="overlay" onClick={() => setSheet(null)}>
@@ -207,7 +225,7 @@ export default function Chat({
           </div>
         </div>
       )}
-      {draw && onSendImage && <DrawPad onClose={() => setDraw(false)} onSend={(u) => onSendImage(u, 'draw')} />}
+      {draw && onSendImage && <DrawPad onClose={() => setDraw(false)} onSend={(u) => sendImageGuarded!(u, 'draw')} />}
       {zoom && (
         <div className="overlay" onClick={() => setZoom(null)}>
           <img className="zoom-img" src={zoom} alt="크게 보기" />

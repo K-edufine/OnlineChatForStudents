@@ -23,6 +23,7 @@ async function main() {
   await t.waitForSelector('.code')
   const code = (await t.textContent('.code')).trim()
   t.on('dialog', (d) => d.accept())
+  await t.waitForTimeout(600)
   await t.getByLabel('입장 승인 받기').check() // 승인 흐름부터 확인
   assert.match(code, /^[A-Z0-9]{6}$/); console.log('code', code)
 
@@ -201,8 +202,8 @@ async function main() {
   // 교사 화면이 새 메시지에 끌려 내려가지 않는다
   await t.getByRole('button', { name: '대화 내려받기' }).scrollIntoViewIfNeeded()
   await t.evaluate(() => window.scrollTo(0, 120)); const y0 = await t.evaluate(() => window.scrollY)
-  for (let i = 0; i < 4; i++) await sendAs(s1, '스크롤 확인 ' + i)
-  await t.waitForSelector('text=스크롤 확인 3'); await t.waitForTimeout(300)
+  for (let i = 0; i < 3; i++) await sendAs(s1, '스크롤 확인 ' + i)
+  await t.waitForSelector('text=스크롤 확인 2'); await t.waitForTimeout(300)
   assert.equal(await t.evaluate(() => window.scrollY), y0, 'teacher page must not jump')
   console.log('teacher page scroll stays')
 
@@ -251,6 +252,29 @@ async function main() {
   await t.click('.title-btn'); await t.click('text=투표 지우기'); await t.waitForSelector('.poll', { state: 'detached' })
   await t.click('.sheet-head button')
   console.log('teacher deletes poll ok')
+
+  // 도배 제한: 5초에 5개 -> 10초 쉬기 (교사는 제한 없음)
+  await s3.waitForTimeout(5500) // 앞서 보낸 글이 5초 창에서 빠지도록
+  // 사람이 다다닥 치는 속도를 흉내 내요(브라우저 안에서 빠르게 5번)
+  await s3.evaluate(async () => {
+    const el = document.querySelector('.input-row input')
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    for (let i = 0; i < 5; i++) {
+      set.call(el, '다다닥 ' + i); el.dispatchEvent(new Event('input', { bubbles: true }))
+      await new Promise((r) => setTimeout(r, 30))
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      await new Promise((r) => setTimeout(r, 30))
+    }
+  })
+  await s3.waitForSelector('.input-row input:disabled')
+  assert.ok((await s3.locator('.input-row input').getAttribute('placeholder')).includes('쉬었다가'), 'lock message')
+  assert.equal(await s3.locator('.input-row button').isDisabled(), true)
+  await t.waitForSelector('.msg:has-text("다다닥 4")', { state: 'attached' })
+  for (let i = 0; i < 6; i++) await sendAs(t, '선생님 연속 ' + i)
+  assert.equal(await t.locator('.input-row input').isDisabled(), false, 'teacher exempt')
+  await s3.waitForSelector('.input-row input:not(:disabled)', { timeout: 14000 })
+  await sendAs(s3, '다시 쓸 수 있어요'); await s1.waitForSelector('text=다시 쓸 수 있어요')
+  console.log('rate limit ok (5 in 5s -> 10s lock, teacher exempt)')
 
   // 대화 내려받기
   const [dl] = await Promise.all([t.waitForEvent('download'), t.getByRole('button', { name: '대화 내려받기' }).click()])
