@@ -231,7 +231,7 @@ export default function TeacherPage() {
 
   if (!user) return (
     <main>
-      <h1>👩‍🏫 선생님 입구</h1>
+      <h1>선생님 입구</h1>
       <form className="card" onSubmit={login}>
         <label>이메일</label><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         <label>비밀번호</label><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} />
@@ -244,7 +244,7 @@ export default function TeacherPage() {
 
   if (!code) return (
     <main>
-      <h1>👩‍🏫 선생님</h1>
+      <h1>선생님</h1>
       <div className="card">
         <p>새 수업 방을 만들면 6자리 입장 코드가 생겨요.</p>
         <button className="primary" onClick={openRoom}>방 열기</button>
@@ -289,11 +289,13 @@ export default function TeacherPage() {
           <strong>🧩 모둠 나누기</strong>
           <span className="muted">{live ? '진행 중 — 아래에서 학생을 바로 옮길 수 있어요' : '주제를 정하고 학생을 배정한 뒤 나누기를 눌러요'}</span>
         </div>
-        <div className="row seg" style={{ margin: '10px 0' }}>
-          <span>모둠 수</span>
-          {[3, 4, 5].map((n) => (
-            <button key={n} className={groupCount === n ? 'on' : ''} onClick={() => setGroupCount(n)}>{n}개</button>
-          ))}
+        <div className="row" style={{ margin: '12px 0' }}>
+          <span className="muted">모둠 수</span>
+          <div className="segmented">
+            {[3, 4, 5].map((n) => (
+              <button key={n} className={groupCount === n ? 'on' : ''} onClick={() => setGroupCount(n)}>{n}개</button>
+            ))}
+          </div>
         </div>
         {draftKeys.map((k, i) => (
           <div className="topic-row" key={k}>
@@ -304,8 +306,8 @@ export default function TeacherPage() {
             />
           </div>
         ))}
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 400 }}>
-          <input type="checkbox" style={{ width: 22, height: 22 }} checked={selfSel} onChange={(e) => toggleSelf(e.target.checked)} />
+        <label className="switch-row">
+          <input type="checkbox" className="switch" checked={selfSel} onChange={(e) => toggleSelf(e.target.checked)} />
           학생이 스스로 모둠 고르기 허용
         </label>
         <div className="row" style={{ marginTop: 10 }}>

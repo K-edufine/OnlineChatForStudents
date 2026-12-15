@@ -35,8 +35,8 @@ export default function Chat({
         {messages.map((m) => {
           const mine = m.uid === meUid
           return (
-            <div key={m.id} className={'msg' + (mine ? ' mine' : '')}>
-              <div className="who">{m.num === 'T' ? '' : `${m.num}번 `}{m.name}</div>
+            <div key={m.id} className={'msg' + (mine ? ' mine' : '') + (m.num === 'T' ? ' teacher' : '')}>
+              <div className="who">{m.num === 'T' ? '👩‍🏫 ' : `${m.num}번 `}{m.name}</div>
               <div className="bubble">
                 {m.hidden && !canHide ? <i>선생님이 숨긴 메시지예요</i> : (m.hidden ? <s>{m.text}</s> : m.text)}
               </div>
@@ -59,7 +59,7 @@ export default function Chat({
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) send() }}
         />
-        <button className="primary" onClick={send} disabled={busy || !text.trim()}>보내기</button>
+        <button className="primary" onClick={send} disabled={busy || !text.trim()} aria-label="보내기">↑</button>
       </div>
     </div>
   )

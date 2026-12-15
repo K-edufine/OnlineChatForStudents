@@ -136,15 +136,16 @@ export default function StudentPage() {
   }
 
   if (step === 'closed') return (
-    <main><div className="card"><h1>오늘 대화는 여기까지! 👋</h1><p>대화 내용은 모두 지워졌어요.</p><button className="primary" onClick={leave}>처음으로</button></div></main>
+    <main><div className="card center"><span className="pulse">👋</span><h1>오늘 대화는 여기까지!</h1><p className="muted">대화 내용은 모두 지워졌어요.</p><p><button className="primary" onClick={leave}>처음으로</button></p></div></main>
   )
 
   if (step === 'wait') return (
-    <main><div className="card">
-      <h1>선생님이 확인하고 있어요 ⏳</h1>
+    <main><div className="card center">
+      <span className="pulse">⏳</span>
+      <h1>선생님이 확인하고 있어요</h1>
       <p>{me.current.num}번 {me.current.name}, 잠시만 기다려 주세요.</p>
       <p className="muted">허락을 받으면 저절로 대화방이 열려요.</p>
-      <button onClick={leave}>취소</button>
+      <p><button onClick={leave}>취소</button></p>
     </div></main>
   )
 
@@ -152,28 +153,30 @@ export default function StudentPage() {
     const keys = Object.keys(topics).sort()
     const title = room === 'all' ? '💬 전체 대화방' : `📌 ${(room ?? '').slice(1)}모둠 · ${topics[room ?? ''] ?? ''}`
     return (
-      <main>
+      <main className="fullh">
         {selfSelect && keys.length > 0 && (
-          <div className="card">
-            <strong>모둠을 골라요</strong>
-            <div className="row" style={{ marginTop: 8 }}>
-              {keys.map((k) => (
-                <button key={k} className={room === k ? 'primary' : ''} onClick={() => chooseRoom(k)}>
-                  {k.slice(1)}모둠 {topics[k]}
-                </button>
-              ))}
-            </div>
+          <div className="chips" role="group" aria-label="모둠 고르기">
+            <span className="chips-label">모둠을 골라요</span>
+            {keys.map((k) => (
+              <button key={k} className={'chip' + (room === k ? ' on' : '')} onClick={() => chooseRoom(k)}>
+                {k.slice(1)}모둠 {topics[k]}
+              </button>
+            ))}
           </div>
         )}
         <Chat title={title} messages={messages} meUid={user?.uid ?? ''} onSend={send} banner={notice ? `📢 ${notice}` : undefined} />
-        <p className="muted">공손한 표현과 그림말을 사용해요. 선생님도 함께 보고 있어요.</p>
+        <p className="muted" style={{ fontSize: 13, textAlign: 'center', margin: 0 }}>공손한 표현과 그림말을 사용해요. 선생님도 함께 보고 있어요.</p>
       </main>
     )
   }
 
   return (
     <main>
-      <h1>💬 우리반 톡방</h1>
+      <div className="hero">
+        <div className="app-icon">💬</div>
+        <h1>우리반 톡방</h1>
+        <p>선생님이 알려 준 코드를 입력해요</p>
+      </div>
       <form className="card" onSubmit={join}>
         <label>입장 코드 (6자리)</label>
         <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={6} autoCapitalize="characters" placeholder="ABC123" />
@@ -182,9 +185,9 @@ export default function StudentPage() {
         <label>이름 (또는 별명)</label>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={8} placeholder="지우" />
         {err && <div className="err">{err}</div>}
-        <p><button className="primary" disabled={busy}>들어가기</button></p>
+        <p style={{ marginTop: 18 }}><button className="primary" style={{ width: '100%', minHeight: 52 }} disabled={busy}>들어가기</button></p>
       </form>
-      <p className="muted"><Link href="/teacher">선생님 입구</Link></p>
+      <p className="muted center" style={{ fontSize: 14 }}><Link href="/teacher">선생님 입구</Link></p>
     </main>
   )
 }
