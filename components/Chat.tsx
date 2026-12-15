@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { EMOJIS, Msg } from '@/lib/util'
+import { EMOJIS, Msg, flavorOf } from '@/lib/util'
 
 export default function Chat({
   title, messages, meUid, onSend, onHide, canHide, banner,
@@ -34,10 +34,11 @@ export default function Chat({
         {messages.length === 0 && <p className="muted">아직 대화가 없어요. 첫 인사를 해 볼까요?</p>}
         {messages.map((m) => {
           const mine = m.uid === meUid
+          const f = flavorOf(m.num)
           return (
             <div key={m.id} className={'msg' + (mine ? ' mine' : '') + (m.num === 'T' ? ' teacher' : '')}>
-              <div className="who">{m.num === 'T' ? '👩‍🏫 ' : `${m.num}번 `}{m.name}</div>
-              <div className="bubble">
+              <div className="who">{m.num === 'T' ? '👩‍🏫 ' : `${f.emoji} ${m.num}번 `}{m.name}</div>
+              <div className="bubble" style={m.num === 'T' ? undefined : { background: f.bg }}>
                 {m.hidden && !canHide ? <i>선생님이 숨긴 메시지예요</i> : (m.hidden ? <s>{m.text}</s> : m.text)}
               </div>
               {canHide && !m.hidden && onHide && (
@@ -55,11 +56,11 @@ export default function Chat({
       </div>
       <div className="input-row">
         <input
-          value={text} maxLength={200} placeholder="친구가 읽고 기분 좋을 말을 써요"
+          value={text} maxLength={200} placeholder="기분 좋은 말을 써요 🍦"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) send() }}
         />
-        <button className="primary" onClick={send} disabled={busy || !text.trim()} aria-label="보내기">↑</button>
+        <button className="primary" onClick={send} disabled={busy || !text.trim()} aria-label="보내기">보내기</button>
       </div>
     </div>
   )

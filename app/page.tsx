@@ -136,12 +136,12 @@ export default function StudentPage() {
   }
 
   if (step === 'closed') return (
-    <main><div className="card center"><span className="pulse">👋</span><h1>오늘 대화는 여기까지!</h1><p className="muted">대화 내용은 모두 지워졌어요.</p><p><button className="primary" onClick={leave}>처음으로</button></p></div></main>
+    <main><div className="card center"><span className="pulse">🍦</span><h1>오늘 대화는 여기까지!</h1><p className="muted">아이스크림이 녹기 전에 끝! 대화 내용은 모두 지워졌어요.</p><p><button className="primary" onClick={leave}>처음으로</button></p></div></main>
   )
 
   if (step === 'wait') return (
     <main><div className="card center">
-      <span className="pulse">⏳</span>
+      <span className="pulse">🍨</span>
       <h1>선생님이 확인하고 있어요</h1>
       <p>{me.current.num}번 {me.current.name}, 잠시만 기다려 주세요.</p>
       <p className="muted">허락을 받으면 저절로 대화방이 열려요.</p>
@@ -173,9 +173,12 @@ export default function StudentPage() {
   return (
     <main>
       <div className="hero">
-        <div className="app-icon">💬</div>
-        <h1>우리반 톡방</h1>
-        <p>선생님이 알려 준 코드를 입력해요</p>
+        <div className="scoops" aria-hidden="true"><span>🍓</span><span className="big">🍦</span><span>🍫</span></div>
+        <h1 className="logo">
+          <span className="l1">배스킨라빈스</span>
+          <span className="l2"><b className="n41">41</b> 단체 대화방</span>
+        </h1>
+        <p>선생님이 알려 준 코드를 입력해요 🍨</p>
       </div>
       <form className="card" onSubmit={join}>
         <label>입장 코드 (6자리)</label>
