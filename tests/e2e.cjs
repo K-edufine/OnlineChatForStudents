@@ -22,6 +22,8 @@ async function main() {
   await t.click('text=방 열기')
   await t.waitForSelector('.code')
   const code = (await t.textContent('.code')).trim()
+  t.on('dialog', (d) => d.accept())
+  await t.getByLabel('입장 승인 받기').check() // 승인 흐름부터 확인
   assert.match(code, /^[A-Z0-9]{6}$/); console.log('code', code)
 
   // 잘못된 코드
@@ -46,7 +48,7 @@ async function main() {
   console.log('both in chat room')
 
   // 대화: s1 -> 모두
-  await s1.fill('.input-row input', '안녕하세요!'); await s1.click('.emoji >> nth=0'); await s1.click('.input-row button')
+  await s1.fill('.input-row input', '안녕하세요!'); await s1.click('.emoji[aria-label="그림말 😊"]'); await s1.click('.input-row button')
   await s2.waitForSelector('text=안녕하세요!😊'); await t.waitForSelector('text=안녕하세요!😊')
   console.log('s1 message reached s2 and teacher')
 
@@ -105,7 +107,7 @@ async function main() {
   // 공지
   await t.fill('.notice-row input', '3분 남았어요'); await t.getByRole('button', { name: '공지 보내기' }).click()
   await s1.waitForSelector('.banner:has-text("3분 남았어요")'); await s2.waitForSelector('.banner:has-text("3분 남았어요")')
-  await t.getByRole('button', { name: '공지 내리기' }).click()
+  await t.getByRole('button', { name: '공지 기록 지우기' }).click()
   await s1.waitForSelector('.banner', { state: 'detached' })
   console.log('notice ok')
 
@@ -123,6 +125,7 @@ async function main() {
     return c.toDataURL('image/png').split(',')[1]
   })
   await s1.locator('input[type=file]').setInputFiles({ name: 'big.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') })
+  await t.locator('.chat').scrollIntoViewIfNeeded() // 사진은 화면에 보일 때 불러와요
   await t.waitForSelector('.chat img.msg-img')
   const dim = await t.locator('.chat img.msg-img').first().evaluate((i) => ({ w: i.naturalWidth, h: i.naturalHeight, len: i.src.length }))
   assert.ok(dim.w > 0 && dim.w <= 800 && dim.len <= 150000, 'resized: ' + JSON.stringify(dim))
@@ -177,6 +180,78 @@ async function main() {
   await s1.waitForSelector('.chat-title:has-text("전체 대화방")'); await s2.waitForSelector('.chat-title:has-text("전체 대화방")')
   console.log('gather ok')
 
+  // ===== 자동 입장 · 반응 · 꾹 눌러 공지 · 투표 · 교사 화면 스크롤 =====
+  await t.getByLabel('입장 승인 받기').uncheck()
+  await t.waitForTimeout(400)
+  const s3 = await mk()
+  await s3.goto(BASE)
+  await s3.fill('input[placeholder="ABC123"]', code); await s3.fill('input[placeholder="7"]', '9'); await s3.fill('input[placeholder="지우"]', '하늘')
+  await s3.click('text=들어가기'); await s3.waitForSelector('.chat', { timeout: 8000 })
+  assert.equal(await s3.locator('text=선생님이 확인하고 있어요').count(), 0)
+  await t.waitForSelector('tr:has-text("9번 하늘") .dot.on')
+  console.log('auto enter ok (green dot on)')
+  assert.ok(await s1.locator('.emoji[aria-label="그림말 👋"]').count() === 1, 'wave emoji')
+
+  const sendAs = async (p, text) => { await p.fill('.input-row input', text); await p.click('.input-row button') }
+  const longPress = async (p, text) => {
+    const box = await p.locator('.msg', { hasText: text }).locator('.bubble').first().boundingBox()
+    await p.mouse.move(box.x + 12, box.y + 12); await p.mouse.down(); await p.waitForTimeout(700); await p.mouse.up()
+    await p.waitForSelector('.react-pick')
+  }
+  // 교사 화면이 새 메시지에 끌려 내려가지 않는다
+  await t.getByRole('button', { name: '대화 내려받기' }).scrollIntoViewIfNeeded()
+  await t.evaluate(() => window.scrollTo(0, 120)); const y0 = await t.evaluate(() => window.scrollY)
+  for (let i = 0; i < 4; i++) await sendAs(s1, '스크롤 확인 ' + i)
+  await t.waitForSelector('text=스크롤 확인 3'); await t.waitForTimeout(300)
+  assert.equal(await t.evaluate(() => window.scrollY), y0, 'teacher page must not jump')
+  console.log('teacher page scroll stays')
+
+  // 반응
+  await sendAs(s1, '반응 테스트'); await s2.waitForSelector('.msg:has-text("반응 테스트")')
+  await longPress(s2, '반응 테스트'); await s2.click('.react-btn[aria-label="확인했어요"]')
+  await s1.waitForSelector('.msg:has-text("반응 테스트") .react:has-text("✅ 1")')
+  await longPress(s3, '반응 테스트'); await s3.click('.react-btn[aria-label="좋아요"]')
+  await s1.waitForSelector('.msg:has-text("반응 테스트") .react:has-text("👍 1")')
+  await s1.locator('.msg:has-text("반응 테스트") .react:has-text("✅ 1")').click() // 칩을 눌러 같은 반응 하기
+  await s1.waitForSelector('.msg:has-text("반응 테스트") .react:has-text("✅ 2")')
+  await t.waitForSelector('.msg:has-text("반응 테스트") .react:has-text("✅ 2")')
+  console.log('reactions ok')
+
+  // 꾹 눌러 공지 (학생도 가능) + 지난 공지 보기
+  await longPress(s2, '반응 테스트'); await s2.click('text=공지로 올리기')
+  await s1.waitForSelector('.banner:has-text("반응 테스트")'); await t.waitForSelector('.banner:has-text("반응 테스트")')
+  await sendAs(s3, '두번째 공지예요'); await s1.waitForSelector('.msg:has-text("두번째 공지예요")')
+  await longPress(s1, '두번째 공지예요'); await s1.click('text=공지로 올리기')
+  await s2.waitForSelector('.banner:has-text("두번째 공지예요")')
+  assert.equal(await s2.locator('.banner:has-text("반응 테스트")').count(), 0, 'old notice moves out of banner')
+  await s2.click('.banner'); await s2.waitForSelector('.notice-item:has-text("반응 테스트")')
+  assert.ok((await s2.locator('.notice-item').count()) === 2)
+  await s2.click('.sheet-head button')
+  console.log('long-press notice + history ok')
+
+  // 투표: 제목/내용/항목
+  await s1.click('.title-btn')
+  await s1.fill('input[placeholder="예: 점심 뭐 먹을까요?"]', '점심 메뉴'); await s1.fill('textarea', '하나만 골라요')
+  await s1.fill('input[placeholder="항목 1"]', '김밥'); await s1.fill('input[placeholder="항목 2"]', '라면')
+  await s1.click('text=투표 올리기'); await s1.waitForSelector('.poll-title:has-text("점심 메뉴")')
+  await s2.waitForSelector('.msg:has-text("투표가 올라왔어요")'); await s2.waitForSelector('.title-btn .dot-badge')
+  await s2.click('.title-btn'); await s2.waitForSelector('.poll-body:has-text("하나만 골라요")')
+  await s2.click('.poll-opt:has-text("김밥")')
+  await s1.click('.poll-opt:has-text("김밥")'); await s1.waitForSelector('.poll-opt:has-text("김밥") .poll-names')
+  const names = await s1.locator('.poll-opt:has-text("김밥") .poll-names').textContent()
+  assert.ok(names.includes('7번 지우') && /8번/.test(names), 'voter names: ' + names)
+  await s1.click('.poll-opt:has-text("라면")') // 바꾸기
+  await s1.waitForSelector('.poll-opt:has-text("라면") .poll-names:has-text("7번 지우")')
+  assert.equal(await s1.locator('.poll-opt:has-text("김밥") .poll-names:has-text("7번 지우")').count(), 0)
+  await s2.waitForSelector('.poll-opt:has-text("라면") .poll-names:has-text("7번 지우")')
+  console.log('poll ok:', names)
+  await s1.click('.sheet-head button'); await s2.click('.sheet-head button')
+
+  // 교사 화면: 내보내기는 확인창 뒤에 실행 + 투표 삭제
+  await t.click('.title-btn'); await t.click('text=투표 지우기'); await t.waitForSelector('.poll', { state: 'detached' })
+  await t.click('.sheet-head button')
+  console.log('teacher deletes poll ok')
+
   // 대화 내려받기
   const [dl] = await Promise.all([t.waitForEvent('download'), t.getByRole('button', { name: '대화 내려받기' }).click()])
   const txt = fs.readFileSync(await dl.path(), 'utf8')
@@ -186,7 +261,6 @@ async function main() {
   console.log('download ok (' + txt.split('\n').length + ' lines)')
 
   // 방 닫기
-  t.on('dialog', (d) => d.accept())
   await t.click('text=방 닫기')
   await s1.waitForSelector('text=오늘 대화는 여기까지')
   const left = await fetch('http://127.0.0.1:9000/rooms.json?ns=demo-talkroom', { headers: { Authorization: 'Bearer owner' } }).then((x) => x.json())

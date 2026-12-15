@@ -23,7 +23,7 @@ const profile = (num, name) => ({ num, name, joinedAt: SV })
 const msg = (uid, text, num = '7', name = '지우') => ({ uid, num, name, text, ts: SV })
 
 test('setup: 교사는 방을 만들 수 있다', async () => {
-  await assertSucceeds(teacher().ref(`rooms/${C}/meta`).set({ state: 'open', createdAt: Date.now() }))
+  await assertSucceeds(teacher().ref(`rooms/${C}/meta`).set({ state: 'open', createdAt: Date.now(), requireApproval: true }))
 })
 
 test('교사가 아닌 사용자는 방을 만들거나 덮어쓸 수 없다', async () => {
@@ -193,6 +193,100 @@ test('사진: 교사는 스위치와 상관없이 어느 방에나 올릴 수 �
   await assertSucceeds(teacher().ref(`rooms/${C}/meta/allowImages`).set(false))
   const k = newKey(stu('s1'), `rooms/${C}/images/g2`)
   await assertFails(stu('s1').ref(`rooms/${C}/images/g2/${k}`).set(JPG()))
+})
+
+test('자동 입장: 승인 요구를 끄면 학생이 스스로 전체방에 들어올 수 있다', async () => {
+  // 승인 요구가 켜져 있으면 스스로 입장 못 함
+  await assertSucceeds(stu('s20').ref(`rooms/${C}/students/s20/profile`).set(profile('20', '하늘')))
+  await assertFails(stu('s20').ref(`rooms/${C}/students/s20/status`).set({ approved: true, room: 'all' }))
+  await assertSucceeds(teacher().ref(`rooms/${C}/meta/requireApproval`).set(false))
+  // 프로필이 없으면 못 들어옴, 전체방(all)으로만, 한 번만
+  await assertFails(stu('s21').ref(`rooms/${C}/students/s21/status`).set({ approved: true, room: 'all' }))
+  await assertFails(stu('s20').ref(`rooms/${C}/students/s20/status`).set({ approved: true, room: 'g1' }))
+  await assertFails(stu('s20').ref(`rooms/${C}/students/s20/status`).set({ approved: false, room: 'all' }))
+  await assertSucceeds(stu('s20').ref(`rooms/${C}/students/s20/status`).set({ approved: true, room: 'all' }))
+  await assertSucceeds(stu('s20').ref(`rooms/${C}/messages/all`).push(msg('s20', '안녕', '20', '하늘')))
+  // 이미 있는 상태는 학생이 덮어쓸 수 없다(모둠 이동 포함)
+  await assertFails(stu('s20').ref(`rooms/${C}/students/s20/status`).set({ approved: true, room: 'all' }))
+  await assertFails(stu('s20').ref(`rooms/${C}/students/s20/status/approved`).set(false))
+  // 남의 상태는 못 쓴다
+  await assertSucceeds(stu('s22').ref(`rooms/${C}/students/s22/profile`).set(profile('22', '바다')))
+  await assertFails(stu('s20').ref(`rooms/${C}/students/s22/status`).set({ approved: true, room: 'all' }))
+  // 교사가 내보내면(삭제) 상태도 사라지고, 다시 들어올 수 있다
+  await assertSucceeds(teacher().ref(`rooms/${C}/students/s20`).remove())
+  await assertSucceeds(stu('s20').ref(`rooms/${C}/students/s20/profile`).set(profile('20', '하늘')))
+  await assertSucceeds(stu('s20').ref(`rooms/${C}/students/s20/status`).set({ approved: true, room: 'all' }))
+  await assertSucceeds(stu('s22').ref(`rooms/${C}/students/s22/status`).set({ approved: true, room: 'all' }))
+})
+
+test('승인 요구를 다시 켜면 자동 입장이 막힌다', async () => {
+  await assertSucceeds(teacher().ref(`rooms/${C}/meta/requireApproval`).set(true))
+  await assertSucceeds(stu('s23').ref(`rooms/${C}/students/s23/profile`).set(profile('23', '구름')))
+  await assertFails(stu('s23').ref(`rooms/${C}/students/s23/status`).set({ approved: true, room: 'all' }))
+  await assertSucceeds(teacher().ref(`rooms/${C}/meta/requireApproval`).set(false))
+})
+
+test('학생 공지: 승인된 학생이 자기 방에만 올릴 수 있다', async () => {
+  const ok = { text: '모두 보세요', ts: SV, by: '20번 하늘', room: 'all' }
+  await assertSucceeds(stu('s20').ref(`rooms/${C}/notices`).push(ok))
+  await assertFails(stu('s20').ref(`rooms/${C}/notices`).push({ ...ok, room: 'g1' }))
+  await assertFails(stu('s20').ref(`rooms/${C}/notices`).push({ text: '방 없음', ts: SV }))
+  await assertFails(stu('s20').ref(`rooms/${C}/notices`).push({ ...ok, text: '' }))
+  await assertFails(stu('s20').ref(`rooms/${C}/notices`).push({ ...ok, room: 'g9' }))
+  await assertFails(stu('s23').ref(`rooms/${C}/notices`).push(ok)) // 승인 안 됨
+  const id = (await stu('s20').ref(`rooms/${C}/notices`).get()).val()
+  const k = Object.keys(id)[0]
+  await assertFails(stu('s20').ref(`rooms/${C}/notices/${k}`).remove()) // 지우기는 교사만
+  await assertSucceeds(teacher().ref(`rooms/${C}/notices`).push({ text: '교사 공지', ts: SV, by: '선생님', room: 'all' }))
+  await assertSucceeds(teacher().ref(`rooms/${C}/notices`).remove())
+})
+
+test('투표: 학생도 만들고, 한 사람이 한 표(바꾸기 가능), 이름이 남는다', async () => {
+  const poll = (uid) => ({ title: '점심 뭐 먹지?', body: '하나만 골라요', options: ['김밥', '라면', '떡볶이'], uid, by: '20번 하늘', ts: SV })
+  const pk = newKey(stu('s20'), `rooms/${C}/polls/all`)
+  await assertFails(stu('s23').ref(`rooms/${C}/polls/all/${pk}`).set(poll('s23'))) // 승인 안 됨
+  await assertFails(stu('s20').ref(`rooms/${C}/polls/all/${pk}`).set(poll('s22'))) // 남의 이름
+  await assertFails(stu('s20').ref(`rooms/${C}/polls/all/${pk}`).set({ ...poll('s20'), options: ['하나만'] }))
+  await assertFails(stu('s20').ref(`rooms/${C}/polls/all/${pk}`).set({ ...poll('s20'), options: ['1', '2', '3', '4', '5', '6'] }))
+  await assertFails(stu('s20').ref(`rooms/${C}/polls/all/${pk}`).set({ ...poll('s20'), title: '' }))
+  await assertFails(stu('s20').ref(`rooms/${C}/polls/g1/${pk}`).set(poll('s20'))) // 다른 방
+  await assertSucceeds(stu('s20').ref(`rooms/${C}/polls/all/${pk}`).set(poll('s20')))
+  await assertSucceeds(stu('s22').ref(`rooms/${C}/polls/all`).get())
+  await assertFails(stu('s23').ref(`rooms/${C}/polls/all`).get())
+  // 투표
+  const v = (i, by = '22번 바다') => ({ i, by })
+  await assertSucceeds(stu('s22').ref(`rooms/${C}/votes/all/${pk}/s22`).set(v(1)))
+  await assertSucceeds(stu('s22').ref(`rooms/${C}/votes/all/${pk}/s22`).set(v(2))) // 바꾸기
+  await assertFails(stu('s22').ref(`rooms/${C}/votes/all/${pk}/s22`).set(v(3))) // 없는 항목
+  await assertFails(stu('s22').ref(`rooms/${C}/votes/all/${pk}/s22`).set(v(-1)))
+  await assertFails(stu('s22').ref(`rooms/${C}/votes/all/${pk}/s20`).set(v(0))) // 남의 표
+  await assertFails(stu('s23').ref(`rooms/${C}/votes/all/${pk}/s23`).set(v(0)))
+  await assertFails(stu('s22').ref(`rooms/${C}/votes/all/nopoll/s22`).set(v(0))) // 없는 투표
+  await assertSucceeds(stu('s20').ref(`rooms/${C}/votes/all/${pk}/s20`).set(v(0, '20번 하늘')))
+  await assertSucceeds(stu('s22').ref(`rooms/${C}/votes/all/${pk}/s22`).remove()) // 취소
+  const votes = (await stu('s20').ref(`rooms/${C}/votes/all/${pk}`).get()).val()
+  assert.deepEqual(Object.keys(votes), ['s20'])
+  // 삭제: 만든 사람과 교사만
+  await assertFails(stu('s22').ref(`rooms/${C}/polls/all/${pk}`).remove())
+  await assertSucceeds(stu('s20').ref(`rooms/${C}/polls/all/${pk}`).remove())
+  const pk2 = newKey(teacher(), `rooms/${C}/polls/all`)
+  await assertSucceeds(teacher().ref(`rooms/${C}/polls/all/${pk2}`).set(poll('t1')))
+  await assertFails(stu('s20').ref(`rooms/${C}/polls/all/${pk2}`).remove())
+  await assertSucceeds(teacher().ref(`rooms/${C}/polls/all/${pk2}`).remove())
+})
+
+test('말풍선 반응: 자기 이름으로 5가지만, 자기 방에서만', async () => {
+  const m = (await stu('s20').ref(`rooms/${C}/messages/all`).push(msg('s20', '반응 테스트', '20', '하늘'))).key
+  for (const r of ['up', 'ok', 'heart', 'sad', 'smile']) await assertSucceeds(stu('s22').ref(`rooms/${C}/reactions/all/${m}/s22`).set(r))
+  await assertFails(stu('s22').ref(`rooms/${C}/reactions/all/${m}/s22`).set('angry'))
+  await assertFails(stu('s22').ref(`rooms/${C}/reactions/all/${m}/s22`).set('👍'))
+  await assertFails(stu('s22').ref(`rooms/${C}/reactions/all/${m}/s20`).set('up')) // 남 이름으로
+  await assertFails(stu('s23').ref(`rooms/${C}/reactions/all/${m}/s23`).set('up')) // 승인 안 됨
+  await assertFails(stu('s22').ref(`rooms/${C}/reactions/g1/${m}/s22`).set('up')) // 다른 방
+  await assertSucceeds(stu('s22').ref(`rooms/${C}/reactions/all/${m}/s22`).remove())
+  await assertSucceeds(stu('s20').ref(`rooms/${C}/reactions/all/${m}/s20`).set('heart'))
+  assert.equal((await stu('s22').ref(`rooms/${C}/reactions/all`).get()).exists(), true)
+  await assertFails(stu('s23').ref(`rooms/${C}/reactions/all`).get())
 })
 
 test('방 닫기(교사 삭제) 후 데이터가 사라진다', async () => {

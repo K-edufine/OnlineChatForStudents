@@ -1,6 +1,8 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { EMOJIS, Msg, flavorOf } from '@/lib/util'
+import { EMOJIS, Msg, REACTIONS, flavorOf } from '@/lib/util'
+import type { Board } from '@/lib/board'
+import PollPanel from '@/components/PollPanel'
 import { compressImage } from '@/lib/image'
 import DrawPad from '@/components/DrawPad'
 
@@ -24,7 +26,7 @@ function ImageBubble({ id, load, onOpen }: { id: string; load: (id: string) => P
 }
 
 export default function Chat({
-  title, messages, meUid, onSend, onHide, canHide, banner, allowImages, onSendImage, getImage,
+  title, messages, meUid, onSend, onHide, canHide, board, allowImages, onSendImage, getImage,
 }: {
   title: string
   messages: Msg[]
@@ -32,27 +34,56 @@ export default function Chat({
   onSend: (text: string) => Promise<void> | void
   onHide?: (id: string) => void
   canHide?: boolean
-  banner?: string
+  board?: Board
   allowImages?: boolean
   onSendImage?: (dataUrl: string, kind: 'photo' | 'draw') => Promise<void>
   getImage?: (id: string) => Promise<string | null>
 }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
-  const bottom = useRef<HTMLDivElement>(null)
+  const log = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)
+  const press = useRef<{ t: number; x: number; y: number } | null>(null)
+  const longFired = useRef(false)
+  const [sheet, setSheet] = useState<string | null>(null)
+  const [polls, setPolls] = useState(false)
+  const [history, setHistory] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const [zoom, setZoom] = useState<string | null>(null)
   const [draw, setDraw] = useState(false)
   const [imgMsg, setImgMsg] = useState('')
   const canImg = !!(allowImages && onSendImage && getImage)
 
-  useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }) }, [messages.length])
+  // 채팅창 안에서만 스크롤해요 (페이지 전체가 끌려 내려가지 않게). 위로 올려 읽는 중이면 그대로 둬요.
+  useEffect(() => {
+    const el = log.current
+    if (!el) return
+    const lastMine = messages.length > 0 && messages[messages.length - 1].uid === meUid
+    if (stick.current || lastMine) el.scrollTop = el.scrollHeight
+  }, [messages.length, meUid])
 
+  function startPress(e: React.PointerEvent, m: Msg) {
+    if (!board || m.hidden) return
+    longFired.current = false
+    const t = window.setTimeout(() => { longFired.current = true; press.current = null; setSheet(m.id); navigator.vibrate?.(15) }, 450)
+    press.current = { t, x: e.clientX, y: e.clientY }
+  }
+  function movePress(e: React.PointerEvent) {
+    const p = press.current
+    if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) endPress()
+  }
+  function endPress() { if (press.current) { clearTimeout(press.current.t); press.current = null } }
+
+  const sheetMsg = sheet ? messages.find((m) => m.id === sheet) : undefined
+  const latest = board?.notices[board.notices.length - 1]
+  const unvoted = board ? board.polls.filter((p) => p.votes[board.uid] === undefined).length : 0
+
+  // 보내자마자 입력칸을 비워요 (느린 와이파이에서도 바로 다음 말을 쓸 수 있게). 실패하면 글을 되돌려 놔요.
   async function send() {
     const t = text.trim()
-    if (!t || busy) return
-    setBusy(true)
-    try { await onSend(t); setText('') } finally { setBusy(false) }
+    if (!t) return
+    setText('')
+    try { await onSend(t) } catch { setText((cur) => cur || t) }
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -67,9 +98,22 @@ export default function Chat({
 
   return (
     <div className="chat">
-      <div className="chat-title">{title}</div>
-      {banner && <div className="banner">{banner}</div>}
-      <div className="chat-log">
+      <div className="chat-title">
+        {title}
+        {board && (
+          <button className="title-btn" onClick={() => setPolls(true)} aria-label="투표">
+            🗳 투표{board.polls.length > 0 && ` ${board.polls.length}`}{unvoted > 0 && <span className="dot-badge" aria-label="아직 안 한 투표">{unvoted}</span>}
+          </button>
+        )}
+      </div>
+      {latest && (
+        <div className="banner" role="button" tabIndex={0} onClick={() => setHistory(true)}
+          onKeyDown={(e) => { if (e.key === 'Enter') setHistory(true) }}>
+          <span>📢 {latest.text}</span>
+          <small>{latest.by ? ` — ${latest.by}` : ''}{board!.notices.length > 1 ? ` · 지난 공지 ${board!.notices.length - 1}개 ▾` : ''}</small>
+        </div>
+      )}
+      <div className="chat-log" ref={log} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }}>
         {messages.length === 0 && <p className="muted">아직 대화가 없어요. 첫 인사를 해 볼까요?</p>}
         {messages.map((m) => {
           const mine = m.uid === meUid
@@ -77,19 +121,34 @@ export default function Chat({
           return (
             <div key={m.id} className={'msg' + (mine ? ' mine' : '') + (m.num === 'T' ? ' teacher' : '')}>
               <div className="who">{m.num === 'T' ? '👩‍🏫 ' : `${f.emoji} ${m.num}번 `}{m.name}</div>
-              <div className={'bubble' + (m.img && !m.hidden ? ' imgb' : '')} style={m.num === 'T' ? undefined : { background: f.bg }}>
+              <div className={'bubble' + (m.img && !m.hidden ? ' imgb' : '')} style={m.num === 'T' ? undefined : { background: f.bg }}
+                onPointerDown={(e) => startPress(e, m)} onPointerMove={movePress} onPointerUp={endPress} onPointerCancel={endPress} onPointerLeave={endPress}
+                onContextMenu={(e) => { if (board) { e.preventDefault(); if (!m.hidden) setSheet(m.id) } }}
+                onClickCapture={(e) => { if (longFired.current) { e.stopPropagation(); e.preventDefault(); longFired.current = false } }}>
                 {m.hidden && !canHide ? <i>선생님이 숨긴 메시지예요</i>
                   : m.hidden ? <s>{m.text}</s>
                   : m.img && getImage ? <ImageBubble id={m.id} load={getImage} onOpen={setZoom} />
                   : m.text}
               </div>
+              {board && !m.hidden && Object.keys(board.reactions[m.id] ?? {}).length > 0 && (
+                <div className="reacts">
+                  {REACTIONS.map((r) => {
+                    const who = Object.values(board.reactions[m.id] ?? {}).filter((c) => c === r.code).length
+                    if (!who) return null
+                    const mineR = board.reactions[m.id]?.[meUid] === r.code
+                    return (
+                      <button key={r.code} className={'react' + (mineR ? ' on' : '')} aria-label={`${r.label} ${who}`}
+                        onClick={() => board.react(m.id, mineR ? null : r.code)}>{r.emoji} {who}</button>
+                    )
+                  })}
+                </div>
+              )}
               {canHide && !m.hidden && onHide && (
                 <button className="link" onClick={() => onHide(m.id)}>숨기기</button>
               )}
             </div>
           )
         })}
-        <div ref={bottom} />
       </div>
       {imgMsg && <div className="banner" style={{ margin: '6px 12px' }}>{imgMsg}</div>}
       <div className="emoji-row">
@@ -110,8 +169,44 @@ export default function Chat({
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) send() }}
         />
-        <button className="primary" onClick={send} disabled={busy || !text.trim()} aria-label="보내기">보내기</button>
+        <button className="primary" onClick={send} disabled={!text.trim()} aria-label="보내기">보내기</button>
       </div>
+      {sheetMsg && board && (
+        <div className="overlay" onClick={() => setSheet(null)}>
+          <div className="sheet-card" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-quote">{sheetMsg.img ? sheetMsg.text : `“${sheetMsg.text.slice(0, 40)}${sheetMsg.text.length > 40 ? '…' : ''}”`}</div>
+            <div className="react-pick">
+              {REACTIONS.map((r) => {
+                const on = board.reactions[sheetMsg.id]?.[meUid] === r.code
+                return (
+                  <button key={r.code} className={'react-btn' + (on ? ' on' : '')} aria-label={r.label}
+                    onClick={() => { board.react(sheetMsg.id, on ? null : r.code); setSheet(null) }}>
+                    <span>{r.emoji}</span><small>{r.label}</small>
+                  </button>
+                )
+              })}
+            </div>
+            {!sheetMsg.img && (
+              <button className="primary" style={{ width: '100%' }} onClick={() => { board.postNotice(sheetMsg.text); setSheet(null) }}>📢 공지로 올리기</button>
+            )}
+            <button style={{ width: '100%', marginTop: 8 }} onClick={() => setSheet(null)}>닫기</button>
+          </div>
+        </div>
+      )}
+      {polls && board && <PollPanel board={board} onClose={() => setPolls(false)} />}
+      {history && board && (
+        <div className="overlay" onClick={() => setHistory(false)}>
+          <div className="sheet-card" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-head"><span>📢 공지 기록</span><button onClick={() => setHistory(false)}>닫기</button></div>
+            {[...board.notices].reverse().map((n, i) => (
+              <div key={n.id} className={'notice-item' + (i === 0 ? ' now' : '')}>
+                <div>{n.text}</div>
+                <small>{i === 0 ? '지금 공지 · ' : ''}{n.by ?? '선생님'}{n.room && n.room !== 'all' ? ` · ${n.room.slice(1)}모둠` : ''}</small>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {draw && onSendImage && <DrawPad onClose={() => setDraw(false)} onSend={(u) => onSendImage(u, 'draw')} />}
       {zoom && (
         <div className="overlay" onClick={() => setZoom(null)}>

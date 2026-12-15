@@ -8,9 +8,10 @@ import Link from 'next/link'
 import { auth, db } from '@/lib/firebase'
 import { Msg, makeCode } from '@/lib/util'
 import Chat from '@/components/Chat'
+import { useBoard } from '@/lib/board'
 
 type Stu = { profile?: { num: string; name: string }; status?: { approved: boolean; room: string } }
-type Meta = { state?: string; phase?: string; selfSelect?: boolean; allowImages?: boolean; topics?: Record<string, string> }
+type Meta = { state?: string; phase?: string; selfSelect?: boolean; allowImages?: boolean; requireApproval?: boolean; topics?: Record<string, string> }
 const DAY = 24 * 60 * 60 * 1000
 const GROUP_KEYS = ['g1', 'g2', 'g3', 'g4', 'g5']
 const ALL_KEYS = ['all', ...GROUP_KEYS]
@@ -34,6 +35,7 @@ export default function TeacherPage() {
   const [notice, setNotice] = useState('')
   const [downloaded, setDownloaded] = useState(false)
   const synced = useRef(false)
+  const board = useBoard(code ?? '', code ? focus : null, user?.uid, 'T', '선생님', true)
 
   useEffect(() => onAuthStateChanged(auth, (u) => setUser(u && u.email ? u : null)), [])
 
@@ -144,7 +146,11 @@ export default function TeacherPage() {
     for (const [uid, s] of pending) u[`${uid}/status`] = { approved: true, room: 'all' }
     if (Object.keys(u).length) update(ref(db, `rooms/${code}/students`), u)
   }
-  const kick = (uid: string) => remove(ref(db, `rooms/${code}/students/${uid}`))
+  const kick = (uid: string) => {
+    const p = students[uid]?.profile
+    if (!confirm(`${p ? `${p.num}번 ${p.name}` : '이 학생'}을(를) 내보낼까요?\n(학생이 코드를 다시 입력하면 들어올 수 있어요)`)) return
+    return remove(ref(db, `rooms/${code}/students/${uid}`))
+  }
 
   // ----- 모둠 -----
   function moveStudent(uid: string, room: string) {
@@ -194,10 +200,10 @@ export default function TeacherPage() {
   async function sendNotice() {
     const t = notice.trim()
     if (!t) return
-    await push(ref(db, `rooms/${code}/notices`), { text: t, ts: serverTimestamp() })
+    await board.postNotice(t, 'all')
     setNotice('')
   }
-  const clearNotice = () => remove(ref(db, `rooms/${code}/notices`))
+  const clearNotice = () => { if (confirm('공지 기록을 모두 지울까요? (학생들의 지난 공지도 함께 사라져요)')) remove(ref(db, `rooms/${code}/notices`)) }
   const sendT = async (text: string) => {
     await push(ref(db, `rooms/${code}/messages/${focus}`), { uid: user!.uid, num: 'T', name: '선생님', text, ts: serverTimestamp() })
   }
@@ -207,6 +213,7 @@ export default function TeacherPage() {
     await set(ref(db, `rooms/${code}/messages/${focus}/${id}/hidden`), true)
     if (m?.img) await remove(ref(db, `rooms/${code}/images/${focus}/${id}`))
   }
+  const toggleApproval = (v: boolean) => set(ref(db, `rooms/${code}/meta/requireApproval`), v)
   const toggleImages = (v: boolean) => set(ref(db, `rooms/${code}/meta/allowImages`), v)
   async function sendImageT(dataUrl: string, kind: 'photo' | 'draw') {
     const mref = push(ref(db, `rooms/${code}/messages/${focus}`))
@@ -281,6 +288,10 @@ export default function TeacherPage() {
             <input type="checkbox" className="switch" checked={meta.allowImages === true} onChange={(e) => toggleImages(e.target.checked)} />
             사진·그림 보내기 허용
           </label>
+          <label className="switch-row" style={{ margin: 0 }}>
+            <input type="checkbox" className="switch" checked={meta.requireApproval === true} onChange={(e) => toggleApproval(e.target.checked)} />
+            입장 승인 받기
+          </label>
           <button onClick={download}>💾 대화 내려받기</button>
           <button className="danger" onClick={closeRoom}>🔒 방 닫기</button>
         </div>
@@ -339,7 +350,7 @@ export default function TeacherPage() {
           <input value={notice} maxLength={200} placeholder="모든 방에 보낼 공지 (예: 3분 남았어요)" onChange={(e) => setNotice(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) sendNotice() }} />
           <button className="primary" onClick={sendNotice} disabled={!notice.trim()}>📢 공지 보내기</button>
-          <button onClick={clearNotice}>공지 내리기</button>
+          <button onClick={clearNotice}>공지 기록 지우기</button>
         </div>
       </div>
 
@@ -388,7 +399,7 @@ export default function TeacherPage() {
         key={focus}
         title={`💬 ${roomLabel(focus)} (교사 · 끼어들기 가능)`}
         messages={msgs[focus] ?? []} meUid={user.uid} onSend={sendT} onHide={hide} canHide
-        allowImages onSendImage={sendImageT} getImage={getImageT}
+        allowImages onSendImage={sendImageT} getImage={getImageT} board={board}
       />
     </main>
   )

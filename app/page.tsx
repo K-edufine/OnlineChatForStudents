@@ -2,12 +2,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { onAuthStateChanged, signInAnonymously, signOut, User } from 'firebase/auth'
 import {
-  limitToLast, onChildAdded, onChildChanged, onDisconnect, onValue, push, query, ref, get, set, serverTimestamp,
+  goOffline, goOnline, limitToLast, onChildAdded, onChildChanged, onDisconnect, onValue, push, query, ref, get, set, serverTimestamp,
 } from 'firebase/database'
 import Link from 'next/link'
 import { auth, db } from '@/lib/firebase'
 import { Msg, normalizeCode } from '@/lib/util'
 import Chat from '@/components/Chat'
+import { useBoard } from '@/lib/board'
 
 type Step = 'join' | 'wait' | 'chat' | 'closed'
 type Status = { approved: boolean; room: string } | null
@@ -25,10 +26,20 @@ export default function StudentPage() {
   const [topics, setTopics] = useState<Record<string, string>>({})
   const [selfSelect, setSelfSelect] = useState(false)
   const [allowImages, setAllowImages] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [connected, setConnected] = useState(true)
   const me = useRef({ num: '', name: '' })
+  const statusRef = useRef<Status>(null)
+  statusRef.current = status
 
   useEffect(() => onAuthStateChanged(auth, setUser), [])
+
+  // 선생님이 '입장 승인'을 요구하지 않으면 바로 전체 대화방으로 들어가요
+  const autoEnter = useCallback(async (c: string, uid: string) => {
+    try {
+      const m = await get(ref(db, `rooms/${c}/meta/requireApproval`))
+      if (m.val() !== true) await set(ref(db, `rooms/${c}/students/${uid}/status`), { approved: true, room: 'all' })
+    } catch { /* 이미 들어와 있거나 승인이 필요해요 */ }
+  }, [])
 
   // 새로고침 후 이어서 입장
   useEffect(() => {
@@ -39,9 +50,9 @@ export default function StudentPage() {
     setCode(s.code); setNum(s.num); setName(s.name)
     me.current = { num: s.num, name: s.name }
     get(ref(db, `rooms/${s.code}/students/${user.uid}/profile`)).then((snap) => {
-      if (snap.exists()) setStep('wait'); else sessionStorage.removeItem('talkroom')
+      if (snap.exists()) { setStep('wait'); autoEnter(s.code, user.uid) } else sessionStorage.removeItem('talkroom')
     }).catch(() => sessionStorage.removeItem('talkroom'))
-  }, [user, step])
+  }, [user, step, autoEnter])
 
   // 승인/배정 상태 구독 + 방 닫힘 감지 + 접속 표시
   useEffect(() => {
@@ -65,13 +76,24 @@ export default function StudentPage() {
     }, () => {})
     const offMeta = onValue(ref(db, `rooms/${c}/meta`), (s) => {
       if (!s.exists()) { setStep('closed'); sessionStorage.removeItem('talkroom') }
-      else { setTopics(s.child('topics').val() ?? {}); setSelfSelect(s.child('selfSelect').val() === true); setAllowImages(s.child('allowImages').val() === true) }
+      else {
+        setTopics(s.child('topics').val() ?? {}); setSelfSelect(s.child('selfSelect').val() === true); setAllowImages(s.child('allowImages').val() === true)
+        if (s.child('requireApproval').val() !== true && !statusRef.current) autoEnter(c, user.uid) // 승인 요구가 꺼졌어요
+      }
     }, () => {})
+    // 연결이 끊겼다 다시 붙을 때마다 '접속 중' 표시를 다시 켜요
     const onlineRef = ref(db, `rooms/${c}/online/${user.uid}`)
-    set(onlineRef, true).catch(() => {})
-    onDisconnect(onlineRef).set(false).catch(() => {})
-    return () => { offStatus(); offProfile(); offMeta() }
-  }, [user, step === 'join' || step === 'closed' ? 'x' : 'y', code])
+    const offConn = onValue(ref(db, '.info/connected'), (s) => {
+      const ok = s.val() === true
+      setConnected(ok)
+      if (ok) {
+        onDisconnect(onlineRef).set(false).then(() => set(onlineRef, true)).catch(() => {})
+        // 연결이 끊긴 동안 놓친 승인 상태를 다시 확인해요
+        get(ref(db, `rooms/${c}/students/${user.uid}/status`)).then((x) => { if (x.exists()) { const v = x.val() as Status; setStatus(v); setStep((cur) => (cur === 'wait' && v?.approved ? 'chat' : cur)) } }).catch(() => {})
+      }
+    })
+    return () => { offStatus(); offProfile(); offMeta(); offConn() }
+  }, [user, step === 'join' || step === 'closed' ? 'x' : 'y', code, autoEnter])
 
   // 지금 배정된 방의 메시지 구독 (방이 바뀌면 새로 구독)
   const room = status?.approved ? status.room : null
@@ -85,12 +107,19 @@ export default function StudentPage() {
     return () => { a(); b() }
   }, [user?.uid, room, code])
 
-  // 교사 공지(가장 최근 1개) 구독
+  // 태블릿이 잠들었다 깨어나면 연결을 새로 맺어요
   useEffect(() => {
-    if (!user || !room) { setNotice(''); return }
-    const q = query(ref(db, `rooms/${normalizeCode(code)}/notices`), limitToLast(1))
-    return onValue(q, (s) => { let t = ''; s.forEach((c) => { t = c.val().text }); setNotice(t) }, () => {})
-  }, [user?.uid, room, code])
+    let hiddenAt = 0
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return }
+      if (hiddenAt && Date.now() - hiddenAt > 20000) { goOffline(db); goOnline(db) }
+      hiddenAt = 0
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [])
+
+  const board = useBoard(normalizeCode(code), room, user?.uid, me.current.num, me.current.name)
 
   // 사진·그림 보내기: 사진 데이터를 먼저 올리고, 그다음 메시지를 올려요
   async function sendImage(dataUrl: string, kind: 'photo' | 'draw') {
@@ -126,6 +155,7 @@ export default function StudentPage() {
       if (!meta.exists() || meta.child('state').val() !== 'open') throw new Error('입장 코드가 맞는지 확인해 주세요.')
       await set(ref(db, `rooms/${c}/students/${u.uid}/profile`), { num: n, name: nm, joinedAt: serverTimestamp() })
       me.current = { num: n, name: nm }
+      await autoEnter(c, u.uid)
       sessionStorage.setItem('talkroom', JSON.stringify({ code: c, num: n, name: nm }))
       setCode(c); setStep('wait')
     } catch (e: any) {
@@ -171,6 +201,7 @@ export default function StudentPage() {
     const title = room === 'all' ? '💬 전체 대화방' : `📌 ${(room ?? '').slice(1)}모둠 · ${topics[room ?? ''] ?? ''}`
     return (
       <main className="fullh">
+        {!connected && <div className="offline-bar" role="status">📡 연결이 끊겼어요. 다시 연결하는 중… (잠시 기다려요)</div>}
         {selfSelect && keys.length > 0 && (
           <div className="chips" role="group" aria-label="모둠 고르기">
             <span className="chips-label">모둠을 골라요</span>
@@ -181,7 +212,7 @@ export default function StudentPage() {
             ))}
           </div>
         )}
-        <Chat title={title} messages={messages} meUid={user?.uid ?? ''} onSend={send} banner={notice ? `📢 ${notice}` : undefined}
+        <Chat title={title} messages={messages} meUid={user?.uid ?? ''} onSend={send} board={board}
           allowImages={allowImages} onSendImage={sendImage} getImage={getImage} />
         <p className="muted" style={{ fontSize: 13, textAlign: 'center', margin: 0 }}>공손한 표현과 그림말을 사용해요. 선생님도 함께 보고 있어요.</p>
       </main>
