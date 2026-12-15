@@ -98,7 +98,13 @@ export default function StudentPage() {
       sessionStorage.setItem('talkroom', JSON.stringify({ code: c, num: n, name: nm }))
       setCode(c); setStep('wait')
     } catch (e: any) {
-      setErr(e?.message?.includes('PERMISSION') ? '들어갈 수 없어요. 선생님께 말씀드려 주세요.' : e?.message ?? '문제가 생겼어요.')
+      const c = String(e?.code ?? '')
+      setErr(
+        e?.message?.includes('PERMISSION') ? '들어갈 수 없어요. 선생님께 말씀드려 주세요.'
+        : c === 'auth/operation-not-allowed' ? '익명 로그인이 꺼져 있어요. (선생님: Authentication > 로그인 방법에서 익명 사용 설정)'
+        : c.includes('api-key') ? 'API 키가 올바르지 않아요. (선생님께 알려 주세요)'
+        : c.startsWith('auth/') ? `접속 오류: ${c}` : e?.message ?? '문제가 생겼어요.',
+      )
     } finally { setBusy(false) }
   }
 

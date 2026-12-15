@@ -55,7 +55,16 @@ export default function TeacherPage() {
 
   async function login(e: React.FormEvent) {
     e.preventDefault(); setErr('')
-    try { await signInWithEmailAndPassword(auth, email, pw) } catch { setErr('이메일이나 비밀번호가 맞지 않아요.') }
+    try { await signInWithEmailAndPassword(auth, email.trim(), pw) } catch (e: any) {
+      const c = String(e?.code ?? '')
+      setErr(
+        c === 'auth/invalid-credential' || c === 'auth/wrong-password' || c === 'auth/user-not-found'
+          ? '이메일이나 비밀번호가 맞지 않아요. (Firebase 콘솔 > Authentication > 사용자에 이 이메일이 있는지 확인)'
+          : c === 'auth/operation-not-allowed' ? '이메일/비밀번호 로그인이 꺼져 있어요. (Authentication > 로그인 방법에서 사용 설정)'
+          : c.includes('api-key') ? 'API 키가 올바르지 않아요. (.env.local의 NEXT_PUBLIC_FIREBASE_API_KEY 확인 후 다시 배포)'
+          : `로그인 오류: ${c || e?.message}`,
+      )
+    }
   }
 
   async function openRoom() {
