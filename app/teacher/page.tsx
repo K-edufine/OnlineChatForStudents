@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, User } from 'firebase/auth'
 import {
   get, limitToLast, onChildAdded, onChildChanged, onValue, push, query, ref, remove, serverTimestamp, set, update,
@@ -10,7 +10,11 @@ import { Msg, makeCode } from '@/lib/util'
 import Chat from '@/components/Chat'
 
 type Stu = { profile?: { num: string; name: string }; status?: { approved: boolean; room: string } }
+type Meta = { state?: string; phase?: string; selfSelect?: boolean; topics?: Record<string, string> }
 const DAY = 24 * 60 * 60 * 1000
+const GROUP_KEYS = ['g1', 'g2', 'g3', 'g4', 'g5']
+const ALL_KEYS = ['all', ...GROUP_KEYS]
+const toMsg = (s: any): Msg => ({ id: s.key, ...s.val() })
 
 export default function TeacherPage() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
@@ -20,7 +24,16 @@ export default function TeacherPage() {
   const [code, setCode] = useState<string | null>(null)
   const [students, setStudents] = useState<Record<string, Stu>>({})
   const [online, setOnline] = useState<Record<string, boolean>>({})
-  const [messages, setMessages] = useState<Msg[]>([])
+  const [meta, setMeta] = useState<Meta>({})
+  const [msgs, setMsgs] = useState<Record<string, Msg[]>>({})
+  const [groupCount, setGroupCount] = useState(3)
+  const [drafts, setDrafts] = useState<string[]>(['', '', '', '', ''])
+  const [selfSel, setSelfSel] = useState(false)
+  const [plan, setPlan] = useState<Record<string, string>>({})
+  const [focus, setFocus] = useState('all')
+  const [notice, setNotice] = useState('')
+  const [downloaded, setDownloaded] = useState(false)
+  const synced = useRef(false)
 
   useEffect(() => onAuthStateChanged(auth, (u) => setUser(u && u.email ? u : null)), [])
 
@@ -40,17 +53,35 @@ export default function TeacherPage() {
     })().catch((e) => setErr(String(e?.message ?? e)))
   }, [user])
 
-  // 방 데이터 구독
+  // 방 데이터 구독 (학생, 접속, 방 설정, 6개 방의 메시지)
   useEffect(() => {
     if (!user || !code) return
-    const offS = onValue(ref(db, `rooms/${code}/students`), (s) => setStudents(s.val() ?? {}))
-    const offO = onValue(ref(db, `rooms/${code}/online`), (s) => setOnline(s.val() ?? {}))
-    setMessages([])
-    const q = query(ref(db, `rooms/${code}/messages/all`), limitToLast(300))
-    const toMsg = (s: any): Msg => ({ id: s.key, ...s.val() })
-    const a = onChildAdded(q, (s) => setMessages((p) => [...p.filter((m) => m.id !== s.key), toMsg(s)].sort((x, y) => x.ts - y.ts)))
-    const b = onChildChanged(q, (s) => setMessages((p) => p.map((m) => (m.id === s.key ? toMsg(s) : m))))
-    return () => { offS(); offO(); a(); b() }
+    synced.current = false
+    setMsgs({}); setDownloaded(false)
+    const offs: (() => void)[] = []
+    offs.push(onValue(ref(db, `rooms/${code}/students`), (s) => setStudents(s.val() ?? {})))
+    offs.push(onValue(ref(db, `rooms/${code}/online`), (s) => setOnline(s.val() ?? {})))
+    offs.push(onValue(ref(db, `rooms/${code}/meta`), (s) => {
+      const m = (s.val() ?? {}) as Meta
+      setMeta(m)
+      if (!synced.current && m.topics) { // 새로고침 후 이전 설정 복구
+        synced.current = true
+        const keys = Object.keys(m.topics)
+        setGroupCount(Math.min(5, Math.max(3, keys.length)))
+        setDrafts(GROUP_KEYS.map((k) => m.topics?.[k] ?? ''))
+        setSelfSel(m.selfSelect === true)
+      }
+    }))
+    for (const k of ALL_KEYS) {
+      const q = query(ref(db, `rooms/${code}/messages/${k}`), limitToLast(300))
+      offs.push(onChildAdded(q, (s) => setMsgs((p) => ({
+        ...p, [k]: [...(p[k] ?? []).filter((m) => m.id !== s.key), toMsg(s)].sort((a, b) => a.ts - b.ts),
+      }))))
+      offs.push(onChildChanged(q, (s) => setMsgs((p) => ({
+        ...p, [k]: (p[k] ?? []).map((m) => (m.id === s.key ? toMsg(s) : m)),
+      }))))
+    }
+    return () => offs.forEach((f) => f())
   }, [user, code])
 
   async function login(e: React.FormEvent) {
@@ -72,7 +103,7 @@ export default function TeacherPage() {
     setErr('')
     try {
       const c = makeCode()
-      await set(ref(db, `rooms/${c}/meta`), { state: 'open', createdAt: serverTimestamp() })
+      await set(ref(db, `rooms/${c}/meta`), { state: 'open', createdAt: serverTimestamp(), phase: 'all' })
       await set(ref(db, `teacherRooms/${user.uid}/${c}`), Date.now())
       localStorage.setItem('talkroom-teacher-code', c)
       setCode(c)
@@ -81,24 +112,120 @@ export default function TeacherPage() {
 
   async function closeRoom() {
     if (!user || !code) return
-    if (!confirm('방을 닫으면 모든 대화가 지워지고 학생들이 나가요. 닫을까요?')) return
+    const warn = downloaded
+      ? '방을 닫으면 모든 대화가 지워지고 학생들이 나가요. 닫을까요?'
+      : '아직 대화를 내려받지 않았어요. 방을 닫으면 모든 대화가 지워져요. 그래도 닫을까요?'
+    if (!confirm(warn)) return
     await remove(ref(db, `rooms/${code}`))
     await remove(ref(db, `teacherRooms/${user.uid}/${code}`))
     localStorage.removeItem('talkroom-teacher-code')
-    setCode(null); setStudents({}); setMessages([])
+    setCode(null); setStudents({}); setMsgs({}); setMeta({}); setPlan({})
   }
 
+  // ----- 파생 값 -----
+  const list = Object.entries(students).filter(([, s]) => s.profile)
+  const pending = list.filter(([, s]) => !s.status?.approved)
+  const approved = list
+    .filter(([, s]) => s.status?.approved)
+    .sort((a, b) => Number(a[1].profile!.num) - Number(b[1].profile!.num))
+  const live = meta.phase === 'groups'
+  const topics = meta.topics ?? {}
+  const draftKeys = GROUP_KEYS.slice(0, groupCount)
+  const activeKeys = live ? Object.keys(topics).sort() : draftKeys
+  const topicName = (k: string) =>
+    live ? topics[k] ?? k : drafts[Number(k.slice(1)) - 1].trim() || `모둠 ${k.slice(1)}`
+  const roomLabel = (k: string) => (k === 'all' ? '전체방' : `${k.slice(1)}모둠 · ${topicName(k)}`)
+  const countIn = (k: string) => approved.filter(([, s]) => s.status!.room === k).length
+
+  // ----- 학생 승인/관리 -----
   const approve = (uid: string) => set(ref(db, `rooms/${code}/students/${uid}/status`), { approved: true, room: 'all' })
   const approveAll = () => {
     const u: Record<string, unknown> = {}
-    for (const [uid, s] of Object.entries(students)) if (s.profile && !s.status?.approved) u[`${uid}/status`] = { approved: true, room: 'all' }
+    for (const [uid, s] of pending) u[`${uid}/status`] = { approved: true, room: 'all' }
     if (Object.keys(u).length) update(ref(db, `rooms/${code}/students`), u)
   }
   const kick = (uid: string) => remove(ref(db, `rooms/${code}/students/${uid}`))
-  const sendT = async (text: string) => {
-    await push(ref(db, `rooms/${code}/messages/all`), { uid: user!.uid, num: 'T', name: '선생님', text, ts: serverTimestamp() })
+
+  // ----- 모둠 -----
+  function moveStudent(uid: string, room: string) {
+    if (live) set(ref(db, `rooms/${code}/students/${uid}/status`), { approved: true, room })
+    else setPlan((p) => ({ ...p, [uid]: room }))
   }
-  const hide = (id: string) => set(ref(db, `rooms/${code}/messages/all/${id}/hidden`), true)
+
+  function randomAssign() {
+    const ids = approved.map(([uid]) => uid)
+    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]] }
+    const a: Record<string, string> = {}
+    ids.forEach((uid, i) => { a[uid] = activeKeys[i % activeKeys.length] })
+    if (live) {
+      const u: Record<string, unknown> = {}
+      for (const uid of ids) u[`${uid}/status`] = { approved: true, room: a[uid] }
+      update(ref(db, `rooms/${code}/students`), u)
+    } else setPlan(a)
+  }
+
+  // 주제와 배정을 한 번에 적용 (다시 누르면 주제 변경·모둠 수 변경도 적용)
+  async function applyGroups() {
+    const tp: Record<string, string> = {}
+    draftKeys.forEach((k, i) => { tp[k] = drafts[i].trim() || `모둠 ${i + 1}` })
+    const u: Record<string, unknown> = { 'meta/topics': tp, 'meta/phase': 'groups', 'meta/selfSelect': selfSel }
+    for (const [uid, s] of approved) {
+      let room = live ? s.status!.room : plan[uid] ?? s.status!.room
+      if (room !== 'all' && !tp[room]) room = 'all'
+      u[`students/${uid}/status`] = { approved: true, room }
+    }
+    await update(ref(db, `rooms/${code}`), u)
+    setPlan({})
+  }
+
+  async function gather() {
+    const u: Record<string, unknown> = { 'meta/phase': 'all', 'meta/selfSelect': false }
+    for (const [uid] of approved) u[`students/${uid}/status`] = { approved: true, room: 'all' }
+    await update(ref(db, `rooms/${code}`), u)
+    setSelfSel(false); setFocus('all')
+  }
+
+  function toggleSelf(v: boolean) {
+    setSelfSel(v)
+    if (live) set(ref(db, `rooms/${code}/meta/selfSelect`), v)
+  }
+
+  // ----- 공지 / 메시지 -----
+  async function sendNotice() {
+    const t = notice.trim()
+    if (!t) return
+    await push(ref(db, `rooms/${code}/notices`), { text: t, ts: serverTimestamp() })
+    setNotice('')
+  }
+  const clearNotice = () => remove(ref(db, `rooms/${code}/notices`))
+  const sendT = async (text: string) => {
+    await push(ref(db, `rooms/${code}/messages/${focus}`), { uid: user!.uid, num: 'T', name: '선생님', text, ts: serverTimestamp() })
+  }
+  const hide = (id: string) => set(ref(db, `rooms/${code}/messages/${focus}/${id}/hidden`), true)
+
+  // ----- 대화 내려받기 (방별 txt 하나로) -----
+  async function download() {
+    const date = new Date()
+    const stamp = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    const out: string[] = [`우리반 톡방 대화 기록 (${stamp})`, '']
+    for (const k of ALL_KEYS) {
+      const snap = await get(ref(db, `rooms/${code}/messages/${k}`))
+      if (!snap.exists()) continue
+      const rows = Object.values(snap.val() as Record<string, Msg>).sort((a, b) => a.ts - b.ts)
+      out.push(`==== ${k === 'all' ? '전체방' : `${k.slice(1)}모둠 · ${topics[k] ?? k}`} (${rows.length}개) ====`)
+      for (const m of rows) {
+        const t = new Date(m.ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
+        out.push(`[${t}] ${m.num === 'T' ? '' : m.num + '번 '}${m.name}: ${m.text}${m.hidden ? '  (숨김 처리됨)' : ''}`)
+      }
+      out.push('')
+    }
+    const blob = new Blob(['﻿' + out.join('\r\n')], { type: 'text/plain;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob); a.download = `대화기록_${stamp}.txt`
+    document.body.appendChild(a); a.click(); a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    setDownloaded(true)
+  }
 
   if (user === undefined) return <main><p>불러오는 중…</p></main>
 
@@ -127,18 +254,15 @@ export default function TeacherPage() {
     </main>
   )
 
-  const list = Object.entries(students).filter(([, s]) => s.profile)
-  const pending = list.filter(([, s]) => !s.status?.approved)
-  const approved = list.filter(([, s]) => s.status?.approved)
-
   return (
-    <main style={{ maxWidth: 960 }}>
+    <main style={{ maxWidth: 1100 }}>
       <div className="card">
         <div className="muted">학생 화면(주소 맨 앞 페이지)에서 아래 코드를 입력해요</div>
         <div className="code">{code}</div>
         <div className="row">
           <span>대기 {pending.length}명 · 입장 {approved.length}명</span>
           <span className="spacer" />
+          <button onClick={download}>💾 대화 내려받기</button>
           <button className="danger" onClick={closeRoom}>🔒 방 닫기</button>
         </div>
       </div>
@@ -161,20 +285,89 @@ export default function TeacherPage() {
       )}
 
       <div className="card">
+        <div className="row">
+          <strong>🧩 모둠 나누기</strong>
+          <span className="muted">{live ? '진행 중 — 아래에서 학생을 바로 옮길 수 있어요' : '주제를 정하고 학생을 배정한 뒤 나누기를 눌러요'}</span>
+        </div>
+        <div className="row seg" style={{ margin: '10px 0' }}>
+          <span>모둠 수</span>
+          {[3, 4, 5].map((n) => (
+            <button key={n} className={groupCount === n ? 'on' : ''} onClick={() => setGroupCount(n)}>{n}개</button>
+          ))}
+        </div>
+        {draftKeys.map((k, i) => (
+          <div className="topic-row" key={k}>
+            <span>{i + 1}모둠</span>
+            <input
+              value={drafts[i]} maxLength={20} placeholder={`모둠 ${i + 1} 주제 (예: 겨울방학 계획)`}
+              onChange={(e) => setDrafts((d) => d.map((v, j) => (j === i ? e.target.value : v)))}
+            />
+          </div>
+        ))}
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 400 }}>
+          <input type="checkbox" style={{ width: 22, height: 22 }} checked={selfSel} onChange={(e) => toggleSelf(e.target.checked)} />
+          학생이 스스로 모둠 고르기 허용
+        </label>
+        <div className="row" style={{ marginTop: 10 }}>
+          <button onClick={randomAssign} disabled={approved.length === 0}>🎲 무작위 배정</button>
+          <button className="primary" onClick={applyGroups}>{live ? '✅ 주제·모둠 수 변경 적용' : '▶ 모둠 나누기!'}</button>
+          {live && <button onClick={gather}>🔙 전체방으로 모으기</button>}
+        </div>
+
+        <div className="notice-row">
+          <input value={notice} maxLength={200} placeholder="모든 방에 보낼 공지 (예: 3분 남았어요)" onChange={(e) => setNotice(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) sendNotice() }} />
+          <button className="primary" onClick={sendNotice} disabled={!notice.trim()}>📢 공지 보내기</button>
+          <button onClick={clearNotice}>공지 내리기</button>
+        </div>
+      </div>
+
+      <div className="card">
         <strong>입장한 학생</strong>
         <table><tbody>
-          {approved.sort((a, b) => Number(a[1].profile!.num) - Number(b[1].profile!.num)).map(([uid, s]) => (
-            <tr key={uid}>
-              <td><span className={'dot' + (online[uid] ? ' on' : '')} />{s.profile!.num}번 {s.profile!.name}</td>
-              <td className="muted">{s.status!.room === 'all' ? '전체방' : s.status!.room}</td>
-              <td style={{ textAlign: 'right' }}><button className="link" onClick={() => kick(uid)}>내보내기</button></td>
-            </tr>
-          ))}
+          {approved.map(([uid, s]) => {
+            const cur = live ? s.status!.room : plan[uid] ?? s.status!.room
+            return (
+              <tr key={uid}>
+                <td><span className={'dot' + (online[uid] ? ' on' : '')} />{s.profile!.num}번 {s.profile!.name}</td>
+                <td>
+                  <select aria-label={`${s.profile!.num}번 배정`} value={cur} onChange={(e) => moveStudent(uid, e.target.value)}>
+                    <option value="all">전체방</option>
+                    {activeKeys.map((k) => <option key={k} value={k}>{roomLabel(k)}</option>)}
+                  </select>
+                  {!live && plan[uid] && plan[uid] !== s.status!.room && <span className="muted"> (나누기 때 이동)</span>}
+                </td>
+                <td style={{ textAlign: 'right' }}><button className="link" onClick={() => kick(uid)}>내보내기</button></td>
+              </tr>
+            )
+          })}
           {approved.length === 0 && <tr><td className="muted">아직 입장한 학생이 없어요.</td></tr>}
         </tbody></table>
       </div>
 
-      <Chat title="💬 전체 대화방 (교사)" messages={messages} meUid={user.uid} onSend={sendT} onHide={hide} canHide />
+      <h2 style={{ margin: '8px 0' }}>👀 모든 방 보기</h2>
+      <div className="grid" style={{ marginBottom: 16 }}>
+        {['all', ...(live ? activeKeys : [])].map((k) => (
+          <div key={k} role="button" tabIndex={0} className={'room-card' + (focus === k ? ' active' : '')}
+            onClick={() => setFocus(k)} onKeyDown={(e) => { if (e.key === 'Enter') setFocus(k) }}>
+            <h3>{roomLabel(k)} <span className="muted">· {countIn(k)}명</span></h3>
+            <div className="mini-log">
+              {(msgs[k] ?? []).slice(-5).map((m) => (
+                <div className="mini-line" key={m.id}>
+                  <b>{m.name}</b> {m.hidden ? <s>{m.text}</s> : m.text}
+                </div>
+              ))}
+              {(msgs[k] ?? []).length === 0 && <span className="muted">대화 없음</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <Chat
+        key={focus}
+        title={`💬 ${roomLabel(focus)} (교사 · 끼어들기 가능)`}
+        messages={msgs[focus] ?? []} meUid={user.uid} onSend={sendT} onHide={hide} canHide
+      />
     </main>
   )
 }

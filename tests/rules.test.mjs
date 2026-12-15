@@ -110,6 +110,48 @@ test('교사는 모든 방을 읽고, 메시지를 숨기고, 끼어들 수 있�
   await assertSucceeds(teacher().ref(`rooms/${C}/messages/g1`).push(msg('t1', '선생님도 있어요', 'T', '선생님')))
 })
 
+test('모둠 주제: 교사만 설정하고 형식을 검증한다', async () => {
+  await assertSucceeds(teacher().ref(`rooms/${C}/meta/topics`).set({ g1: '겨울방학 계획', g2: '추천하는 책', g3: '좋아하는 음식' }))
+  await assertFails(teacher().ref(`rooms/${C}/meta/topics`).set({ g9: 'x' }))
+  await assertFails(teacher().ref(`rooms/${C}/meta/topics`).set({ g1: '' }))
+  await assertFails(teacher().ref(`rooms/${C}/meta/topics`).set({ g1: 'a'.repeat(21) }))
+  await assertFails(stu('s1').ref(`rooms/${C}/meta/topics`).set({ g1: '해킹' }))
+  await assertFails(stu('s1').ref(`rooms/${C}/meta/selfSelect`).set(true))
+  await assertSucceeds(teacher().ref(`rooms/${C}/meta/phase`).set('groups'))
+  await assertFails(teacher().ref(`rooms/${C}/meta/phase`).set('weird'))
+})
+
+test('selfSelect가 꺼져 있으면 학생이 스스로 이동할 수 없다', async () => {
+  await assertFails(stu('s1').ref(`rooms/${C}/students/s1/status/room`).set('g2'))
+})
+
+test('selfSelect를 켜면 주제가 있는 모둠으로만 이동할 수 있다', async () => {
+  await assertSucceeds(teacher().ref(`rooms/${C}/meta/selfSelect`).set(true))
+  await assertSucceeds(stu('s1').ref(`rooms/${C}/students/s1/status/room`).set('g2'))
+  await assertFails(stu('s1').ref(`rooms/${C}/students/s1/status/room`).set('g5'))
+  await assertFails(stu('s1').ref(`rooms/${C}/students/s1/status/room`).set('all'))
+  await assertFails(stu('s1').ref(`rooms/${C}/students/s1/status/room`).set('g12'))
+  await assertFails(stu('s1').ref(`rooms/${C}/students/s1/status/approved`).set(false))
+  await assertSucceeds(stu('s1').ref(`rooms/${C}/messages/g2`).push(msg('s1', '2모둠으로 왔어요')))
+  await assertFails(stu('s1').ref(`rooms/${C}/messages/g1`).get())
+})
+
+test('승인 안 된 학생은 selfSelect가 켜져 있어도 이동할 수 없다', async () => {
+  await assertSucceeds(stu('s5').ref(`rooms/${C}/students/s5/profile`).set(profile('5', '나래')))
+  await assertFails(stu('s5').ref(`rooms/${C}/students/s5/status/room`).set('g1'))
+  await assertFails(stu('s5').ref(`rooms/${C}/students/s5/status`).set({ approved: true, room: 'g1' }))
+})
+
+test('공지: 교사만 쓰고 승인된 학생만 읽는다', async () => {
+  await assertSucceeds(teacher().ref(`rooms/${C}/notices`).push({ text: '3분 남았어요', ts: SV }))
+  await assertFails(teacher().ref(`rooms/${C}/notices`).push({ text: 'a'.repeat(201), ts: SV }))
+  await assertFails(stu('s1').ref(`rooms/${C}/notices`).push({ text: '가짜 공지', ts: SV }))
+  const snap = await assertSucceeds(stu('s1').ref(`rooms/${C}/notices`).get())
+  assert.equal(Object.keys(snap.val()).length, 1)
+  await assertFails(stu('s5').ref(`rooms/${C}/notices`).get())
+  await assertSucceeds(teacher().ref(`rooms/${C}/notices`).remove())
+})
+
 test('방 닫기(교사 삭제) 후 데이터가 사라진다', async () => {
   await assertSucceeds(teacher().ref(`rooms/${C}`).remove())
   const snap = await teacher().ref(`rooms/${C}`).get()

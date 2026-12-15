@@ -6,7 +6,7 @@ h1 { font-size: 28px; margin: 8px 0 16px; }
 label { display:block; margin:12px 0 4px; font-weight:700; }
 input { width:100%; font-size:20px; padding:12px; border:2px solid #cbd5e1; border-radius:12px; }
 input:focus { outline:none; border-color:#3b82f6; }
-button { font-size:18px; border:0; border-radius:12px; padding:10px 16px; cursor:pointer; background:#e2e8f0; }
+button { white-space:nowrap; font-size:18px; border:0; border-radius:12px; padding:10px 16px; cursor:pointer; background:#e2e8f0; }
 button.primary { background:#3b82f6; color:#fff; font-weight:700; }
 button.danger { background:#ef4444; color:#fff; }
 button:disabled { opacity:.5; cursor:not-allowed; }
@@ -32,3 +32,16 @@ table { width:100%; border-collapse:collapse; }
 td, th { padding:6px 8px; border-bottom:1px solid #e5e7eb; text-align:left; font-size:16px; }
 .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:#cbd5e1; margin-right:6px; }
 .dot.on { background:#22c55e; }
+select { font-size:16px; padding:6px 8px; border:2px solid #cbd5e1; border-radius:8px; background:#fff; max-width:100%; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; }
+.room-card { background:#fff; border:3px solid transparent; border-radius:14px; padding:10px; box-shadow:0 2px 8px rgba(0,0,0,.08); cursor:pointer; text-align:left; font-size:15px; }
+.room-card.active { border-color:#3b82f6; }
+.room-card h3 { margin:0 0 4px; font-size:16px; }
+.mini-log { height:120px; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; font-size:14px; color:#374151; }
+.mini-line { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.topic-row { display:flex; gap:8px; align-items:center; margin:6px 0; }
+.topic-row span { width:64px; font-weight:700; flex:none; }
+.topic-row input { font-size:17px; padding:8px; }
+.notice-row { display:flex; gap:8px; margin-top:8px; }
+.seg button.on { background:#3b82f6; color:#fff; font-weight:700; }
+.notice-row input, .input-row input { min-width:0; }

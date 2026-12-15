@@ -23,6 +23,8 @@ export default function StudentPage() {
   const [status, setStatus] = useState<Status>(null)
   const [messages, setMessages] = useState<Msg[]>([])
   const [topics, setTopics] = useState<Record<string, string>>({})
+  const [selfSelect, setSelfSelect] = useState(false)
+  const [notice, setNotice] = useState('')
   const me = useRef({ num: '', name: '' })
 
   useEffect(() => onAuthStateChanged(auth, setUser), [])
@@ -62,7 +64,7 @@ export default function StudentPage() {
     }, () => {})
     const offMeta = onValue(ref(db, `rooms/${c}/meta`), (s) => {
       if (!s.exists()) { setStep('closed'); sessionStorage.removeItem('talkroom') }
-      else setTopics(s.child('topics').val() ?? {})
+      else { setTopics(s.child('topics').val() ?? {}); setSelfSelect(s.child('selfSelect').val() === true) }
     }, () => {})
     const onlineRef = ref(db, `rooms/${c}/online/${user.uid}`)
     set(onlineRef, true).catch(() => {})
@@ -81,6 +83,18 @@ export default function StudentPage() {
     const b = onChildChanged(q, (s) => setMessages((p) => p.map((m) => (m.id === s.key ? toMsg(s) : m))), () => {})
     return () => { a(); b() }
   }, [user?.uid, room, code])
+
+  // 교사 공지(가장 최근 1개) 구독
+  useEffect(() => {
+    if (!user || !room) { setNotice(''); return }
+    const q = query(ref(db, `rooms/${normalizeCode(code)}/notices`), limitToLast(1))
+    return onValue(q, (s) => { let t = ''; s.forEach((c) => { t = c.val().text }); setNotice(t) }, () => {})
+  }, [user?.uid, room, code])
+
+  function chooseRoom(k: string) {
+    if (!user) return
+    set(ref(db, `rooms/${normalizeCode(code)}/students/${user.uid}/status/room`), k).catch(() => {})
+  }
 
   async function join(e: React.FormEvent) {
     e.preventDefault()
@@ -135,10 +149,23 @@ export default function StudentPage() {
   )
 
   if (step === 'chat') {
-    const title = room === 'all' ? '💬 전체 대화방' : `📌 ${topics[room ?? ''] ?? room} 모둠방`
+    const keys = Object.keys(topics).sort()
+    const title = room === 'all' ? '💬 전체 대화방' : `📌 ${(room ?? '').slice(1)}모둠 · ${topics[room ?? ''] ?? ''}`
     return (
       <main>
-        <Chat title={title} messages={messages} meUid={user?.uid ?? ''} onSend={send} />
+        {selfSelect && keys.length > 0 && (
+          <div className="card">
+            <strong>모둠을 골라요</strong>
+            <div className="row" style={{ marginTop: 8 }}>
+              {keys.map((k) => (
+                <button key={k} className={room === k ? 'primary' : ''} onClick={() => chooseRoom(k)}>
+                  {k.slice(1)}모둠 {topics[k]}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <Chat title={title} messages={messages} meUid={user?.uid ?? ''} onSend={send} banner={notice ? `📢 ${notice}` : undefined} />
         <p className="muted">공손한 표현과 그림말을 사용해요. 선생님도 함께 보고 있어요.</p>
       </main>
     )

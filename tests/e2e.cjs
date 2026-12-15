@@ -1,6 +1,7 @@
 // 에뮬레이터 + 빌드된 앱(port 3100)으로 교사/학생 흐름 검증
 const { chromium } = require('playwright')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
 const BASE = 'http://127.0.0.1:3100'
 
 async function main() {
@@ -71,6 +72,76 @@ async function main() {
   // 학생 새로고침 -> 이어서 입장
   await s1.reload(); await s1.waitForSelector('.chat'); await s1.waitForSelector('text=안녕하세요!😊')
   console.log('student reload resumes')
+
+  // ===== 2단계: 모둠 =====
+  // s2 재입장 + 승인
+  await s2.click('text=들어가기'); await s2.waitForSelector('text=선생님이 확인하고 있어요')
+  await t.locator('tr', { hasText: '8번 민수' }).getByRole('button', { name: '승인' }).click()
+  await s2.waitForSelector('.chat')
+
+  // 직접 배정: 주제 3개 입력, 7번→1모둠, 8번→2모둠
+  const topicInputs = t.locator('.topic-row input')
+  await topicInputs.nth(0).fill('겨울방학'); await topicInputs.nth(1).fill('추천책'); await topicInputs.nth(2).fill('좋아하는음식')
+  await t.locator('tr', { hasText: '7번 지우' }).locator('select').selectOption('g1')
+  await t.locator('tr', { hasText: '8번 민수' }).locator('select').selectOption('g2')
+  await s1.waitForTimeout(500)
+  assert.equal(await s1.locator('.chat-title', { hasText: '전체 대화방' }).count(), 1, '나누기 전에는 아직 전체방')
+  await t.getByRole('button', { name: '모둠 나누기!' }).click()
+  await s1.waitForSelector('.chat-title:has-text("1모둠 · 겨울방학")')
+  await s2.waitForSelector('.chat-title:has-text("2모둠 · 추천책")')
+  console.log('manual assignment moved students')
+
+  // 모둠 간 격리 + 교사 모니터링 + 끼어들기
+  await s1.fill('.input-row input', '일모둠 비밀'); await s1.click('.input-row button')
+  await t.waitForSelector('.room-card:has-text("일모둠 비밀")')
+  await s2.waitForTimeout(600)
+  assert.equal(await s2.locator('text=일모둠 비밀').count(), 0)
+  await t.locator('.room-card', { hasText: '1모둠' }).click()
+  await t.fill('.input-row input', '선생님이 1모둠에 왔어요'); await t.click('.input-row button')
+  await s1.waitForSelector('text=선생님이 1모둠에 왔어요')
+  assert.equal(await s2.locator('text=선생님이 1모둠에 왔어요').count(), 0)
+  console.log('group isolation + teacher intervene ok')
+
+  // 공지
+  await t.fill('.notice-row input', '3분 남았어요'); await t.getByRole('button', { name: '공지 보내기' }).click()
+  await s1.waitForSelector('.banner:has-text("3분 남았어요")'); await s2.waitForSelector('.banner:has-text("3분 남았어요")')
+  await t.getByRole('button', { name: '공지 내리기' }).click()
+  await s1.waitForSelector('.banner', { state: 'detached' })
+  console.log('notice ok')
+
+  // 학생 스스로 이동 + 교사 조정
+  await t.getByLabel('학생이 스스로 모둠 고르기 허용').check()
+  await s1.waitForSelector('text=모둠을 골라요')
+  await s1.getByRole('button', { name: '2모둠 추천책' }).click()
+  await s1.waitForSelector('.chat-title:has-text("2모둠 · 추천책")')
+  await s1.fill('.input-row input', '2모둠 합류'); await s1.click('.input-row button')
+  await s2.waitForSelector('text=2모둠 합류')
+  await t.locator('tr', { hasText: '7번 지우' }).locator('select').selectOption('g3')
+  await s1.waitForSelector('.chat-title:has-text("3모둠 · 좋아하는음식")')
+  await t.getByLabel('학생이 스스로 모둠 고르기 허용').uncheck()
+  await s1.waitForSelector('text=모둠을 골라요', { state: 'detached' })
+  console.log('self-select + teacher adjust ok')
+
+  // 무작위 재배정: 두 학생이 서로 다른 모둠
+  await t.getByRole('button', { name: '무작위 배정' }).click()
+  await s1.waitForTimeout(1200)
+  const t1 = await s1.locator('.chat-title').textContent(), t2 = await s2.locator('.chat-title').textContent()
+  assert.ok(t1.includes('모둠 ·') && t2.includes('모둠 ·') && t1 !== t2, `random: ${t1} / ${t2}`)
+  console.log('random assign ok:', t1, '/', t2)
+
+  if (process.env.SHOT_MID) await t.screenshot({ path: process.env.SHOT_MID, fullPage: true })
+  // 전체방으로 모으기
+  await t.getByRole('button', { name: '전체방으로 모으기' }).click()
+  await s1.waitForSelector('.chat-title:has-text("전체 대화방")'); await s2.waitForSelector('.chat-title:has-text("전체 대화방")')
+  console.log('gather ok')
+
+  // 대화 내려받기
+  const [dl] = await Promise.all([t.waitForEvent('download'), t.getByRole('button', { name: '대화 내려받기' }).click()])
+  const txt = fs.readFileSync(await dl.path(), 'utf8')
+  for (const needle of ['안녕하세요!', '일모둠 비밀', '1모둠 · 겨울방학', '2모둠 합류', '선생님이 1모둠에 왔어요', '숨김 처리됨']) {
+    assert.ok(txt.includes(needle), `download missing: ${needle}`)
+  }
+  console.log('download ok (' + txt.split('\n').length + ' lines)')
 
   // 방 닫기
   t.on('dialog', (d) => d.accept())
