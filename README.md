@@ -29,6 +29,13 @@ npm run deploy                        # 빌드 + 보안 규칙 + 호스팅을 �
 배포가 끝나면 `https://onlinechatforstudents.web.app` 에서 접속할 수 있습니다. (교사: `/teacher/`)
 `.firebaserc`의 프로젝트 ID가 다르면 고쳐 주세요.
 
+## 자동 배포 (GitHub Actions)
+`main` 브랜치에 push하면 `.github/workflows/deploy.yml` 이 규칙 테스트 → 빌드 → 배포를 자동으로 합니다.
+GitHub 저장소 Settings → Secrets and variables → Actions 에 아래 7개 시크릿이 필요합니다.
+`FIREBASE_SERVICE_ACCOUNT`(서비스 계정 키 JSON 전체), `TEACHER_EMAIL`,
+`NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_DATABASE_URL`,
+`NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID`
+
 ## 실행
 ```
 npm install
