@@ -18,6 +18,17 @@
    `npx firebase deploy --only database --project <프로젝트ID>`
    (또는 콘솔 Realtime Database → 규칙 탭에 붙여넣기)
 
+## 배포 (Firebase Hosting)
+선생님 컴퓨터에서 (Node.js 설치 필요):
+```
+npm install
+cp .env.local.example .env.local     # firebaseConfig 값 입력
+npx firebase login
+npm run deploy                        # 빌드 + 보안 규칙 + 호스팅을 한 번에 배포
+```
+배포가 끝나면 `https://onlinechatforstudents.web.app` 에서 접속할 수 있습니다. (교사: `/teacher/`)
+`.firebaserc`의 프로젝트 ID가 다르면 고쳐 주세요.
+
 ## 실행
 ```
 npm install
