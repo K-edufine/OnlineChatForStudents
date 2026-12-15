@@ -22,9 +22,9 @@
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; min-height: 100dvh;
-  font-family: 'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
-  font-weight: 400; font-synthesis: none; /* 주아체는 굵기가 하나라 가짜 굵게를 막아요 */
-  font-size: 18px; line-height: 1.4; color: var(--ink); background: var(--cream);
+  font-family: 'Poor Story', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  font-weight: 400; font-synthesis: none; /* 굵기는 진짜 글꼴 파일만 써요 */
+  font-size: 21px; line-height: 1.4; color: var(--ink); background: var(--cream);
   -webkit-font-smoothing: antialiased;
 }
 /* 스프링클(알록달록 뿌리는 장식) 배경 */
@@ -43,12 +43,15 @@ main {
 }
 main.fullh { height: 100dvh; display: flex; flex-direction: column; gap: 12px; }
 
-h1, h2 { font-family: 'Black Han Sans', 'Jua', sans-serif; font-weight: 400; color: var(--pink); }
+/* 제목·목록 이름은 나눔고딕, 로고와 입장 코드만 꾸밈 글꼴 */
+h1, h2, h3, .chat-title, .sheet-head, .poll-title, .drawpad-title, strong, b { font-family: 'Nanum Gothic', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-weight: 800; }
+h1, h2 { color: var(--pink); }
+.logo, .n41 { font-family: 'Black Han Sans', 'Nanum Gothic', sans-serif; font-weight: 400; }
 h1 { font-size: 32px; line-height: 1.2; margin: 12px 4px 16px; text-shadow: 0 3px 0 var(--pink-l); }
 h2 { font-size: 24px; margin: 10px 4px; color: var(--blue); text-shadow: 0 2px 0 var(--blue-l); }
 p { margin: 8px 0; }
 a { color: var(--blue); text-decoration: none; }
-strong, b { font-weight: 400; color: var(--pink-d); }
+strong, b { color: var(--pink-d); }
 .muted { color: var(--ink2); }
 .center { text-align: center; }
 
@@ -59,22 +62,22 @@ strong, b { font-weight: 400; color: var(--pink-d); }
 }
 
 /* 입력 */
-label { display: block; margin: 16px 6px 6px; font-size: 16px; color: var(--pink-d); }
+label { display: block; margin: 16px 6px 6px; font-size: 18px; color: var(--pink-d); }
 input:not([type='checkbox']) {
-  width: 100%; font: inherit; font-size: 19px; color: var(--ink); background: #fff;
+  width: 100%; font: inherit; font-size: 22px; color: var(--ink); background: #fff;
   border: 3px solid var(--line); border-radius: 22px; padding: 12px 18px; min-height: 54px; outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 input::placeholder { color: #c9b7d3; }
 input:not([type='checkbox']):focus { border-color: var(--pink); box-shadow: 0 0 0 5px rgba(255, 79, 154, 0.18); }
 select {
-  font: inherit; font-size: 17px; color: var(--blue-d); background: var(--blue-l); border: 0; border-radius: 16px;
+  font: inherit; font-size: 19px; color: var(--blue-d); background: var(--blue-l); border: 0; border-radius: 16px;
   padding: 9px 14px; max-width: 100%; min-height: 42px;
 }
 
 /* 버튼: 꾹 눌리는 캔디 버튼 */
 button {
-  font: inherit; font-size: 18px; white-space: nowrap; cursor: pointer;
+  font: inherit; font-size: 20px; white-space: nowrap; cursor: pointer;
   min-height: 48px; padding: 0 22px; border: 0; border-radius: 999px;
   background: var(--blue-l); color: var(--blue-d); box-shadow: 0 5px 0 #a9d0ff;
   transition: transform 0.08s, box-shadow 0.08s, filter 0.12s;
@@ -114,7 +117,7 @@ button.link:hover { color: var(--red); }
 
 /* 입장 코드 */
 .code {
-  font-family: 'Black Han Sans', 'Jua', sans-serif; font-size: clamp(44px, 11vw, 76px); letter-spacing: 0.14em; padding-left: 0.14em;
+  font-family: 'Black Han Sans', 'Nanum Gothic', sans-serif; font-weight: 400; font-size: clamp(44px, 11vw, 76px); letter-spacing: 0.14em; padding-left: 0.14em;
   text-align: center; color: var(--pink); background: var(--fill); border: 3px dashed var(--pink-l); border-radius: 26px;
   margin: 10px 0 14px; line-height: 1.3; text-shadow: 0 4px 0 var(--pink-l);
 }
@@ -126,22 +129,22 @@ button.link:hover { color: var(--red); }
 }
 main.fullh .chat { flex: 1; height: auto; min-height: 0; }
 .chat-title {
-  padding: 14px 18px; text-align: center; font-size: 19px; color: #fff;
+  padding: 14px 18px; text-align: center; font-size: 19px; letter-spacing: -0.01em; color: #fff;
   background: linear-gradient(135deg, var(--pink), #ff86b8 55%, #ffa8cf);
 }
 .banner {
-  margin: 10px 12px 0; padding: 10px 16px; border-radius: 20px; font-size: 17px; color: #7a5a00;
+  margin: 10px 12px 0; padding: 10px 16px; border-radius: 20px; font-size: 20px; color: #7a5a00;
   background: #fff3b0; border: 3px dashed var(--yellow);
 }
 .chat-log { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; -webkit-overflow-scrolling: touch; }
 .chat-log > .muted { margin: auto; text-align: center; }
 .msg { max-width: 82%; align-self: flex-start; }
 .msg.mine { align-self: flex-end; text-align: right; }
-.who { font-size: 14px; color: var(--ink2); margin: 0 10px 3px; }
+.who { font-size: 16px; color: var(--ink2); margin: 0 10px 3px; }
 .msg.teacher .who { color: var(--purple); }
 .bubble {
   display: inline-block; padding: 10px 16px; border-radius: 22px 22px 22px 6px; background: #eee;
-  text-align: left; word-break: break-word; font-size: 18px; color: var(--ink); box-shadow: 0 3px 0 rgba(59, 42, 71, 0.1);
+  text-align: left; word-break: break-word; font-size: 22px; color: var(--ink); box-shadow: 0 3px 0 rgba(59, 42, 71, 0.1);
 }
 .msg.mine .bubble { border-radius: 22px 22px 6px 22px; }
 .msg.teacher .bubble { background: linear-gradient(135deg, #8a5cf6, #ff4f9a); color: #fff; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12); }
@@ -159,7 +162,7 @@ main.fullh .chat { flex: 1; height: auto; min-height: 0; }
 
 /* 목록 */
 table { width: 100%; border-collapse: collapse; }
-td, th { padding: 10px 4px; border-bottom: 2px dotted var(--line); text-align: left; font-size: 18px; vertical-align: middle; }
+td, th { padding: 10px 4px; border-bottom: 2px dotted var(--line); text-align: left; font-size: 20px; vertical-align: middle; }
 tr:last-child td { border-bottom: 0; }
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #ddd0e6; margin-right: 8px; }
 .dot.on { background: var(--mint); box-shadow: 0 0 0 4px rgba(46, 207, 160, 0.25); }
@@ -172,7 +175,7 @@ tr:last-child td { border-bottom: 0; }
 }
 .room-card:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--line); }
 .room-card.active { border-color: var(--blue); box-shadow: 0 5px 0 #a9d0ff; background: #f4f9ff; }
-.room-card h3 { margin: 0 0 6px; font-size: 18px; font-weight: 400; color: var(--pink-d); }
+.room-card h3 { margin: 0 0 6px; font-size: 18px; color: var(--pink-d); }
 .mini-log { height: 112px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; font-size: 15px; }
 .mini-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 1px 0; }
 .mini-line b { color: var(--blue-d); }
@@ -187,7 +190,7 @@ tr:last-child td { border-bottom: 0; }
 .segmented button.on { background: var(--blue); color: #fff; box-shadow: 0 4px 0 var(--blue-d); }
 
 /* 토글 스위치 */
-.switch-row { display: flex; align-items: center; gap: 12px; margin: 14px 4px 4px; font-size: 18px; color: var(--ink); }
+.switch-row { display: flex; align-items: center; gap: 12px; margin: 14px 4px 4px; font-size: 20px; color: var(--ink); }
 input[type='checkbox'].switch {
   appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 56px; height: 34px; margin: 0;
   border-radius: 999px; background: #e3d6ea; cursor: pointer; transition: background 0.2s;
@@ -206,11 +209,11 @@ input[type='checkbox'].switch:checked::after { transform: translateX(22px); }
 }
 .chips::-webkit-scrollbar { display: none; }
 .chips-label { flex: none; font-size: 15px; color: var(--pink-d); padding: 0 4px 0 6px; }
-.chip { flex: none; min-height: 40px; padding: 0 16px; font-size: 16px; box-shadow: 0 4px 0 #a9d0ff; }
+.chip { flex: none; min-height: 40px; padding: 0 16px; font-size: 18px; box-shadow: 0 4px 0 #a9d0ff; }
 .chip.on { background: var(--pink); color: #fff; box-shadow: 0 4px 0 var(--pink-d); }
 
 /* 사진·그림 */
-.attach { flex: none; min-height: 48px; padding: 0 16px; font-size: 17px; background: #fff; color: var(--pink-d); box-shadow: 0 4px 0 var(--line); }
+.attach { flex: none; min-height: 48px; padding: 0 16px; font-size: 19px; background: #fff; color: var(--pink-d); box-shadow: 0 4px 0 var(--line); }
 .msg-img { display: block; width: auto; height: auto; max-width: clamp(200px, 38vw, 360px); max-height: 40dvh; object-fit: contain; border-radius: 16px; cursor: zoom-in; }
 .bubble.imgb { padding: 6px; }
 .img-ph { width: 190px; height: 120px; display: grid; place-items: center; color: var(--ink2); font-size: 15px; text-align: center; }
@@ -260,14 +263,14 @@ input[type='checkbox'].switch:checked::after { transform: translateX(22px); }
 .poll-form { display: grid; gap: 6px; margin-bottom: 14px; }
 .poll-form textarea { width: 100%; resize: none; }
 .poll { padding: 12px; margin-top: 12px; border-radius: 22px; border: 3px solid var(--line); }
-.poll-title { font-size: 20px; color: var(--pink-d); }
+.poll-title { font-size: 19px; color: var(--pink-d); }
 .poll-body { margin-top: 4px; word-break: break-word; }
 .poll-by { font-size: 14px; color: var(--ink2); margin: 4px 0 8px; }
 .poll-opt { position: relative; display: block; width: 100%; margin-top: 8px; padding: 10px 14px; text-align: left; overflow: hidden; min-height: 52px; background: #fff; border: 3px solid var(--line); box-shadow: 0 3px 0 var(--line); }
 .poll-opt.on { border-color: var(--pink); }
 .poll-bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--pink-l); transition: width 0.25s; z-index: 0; }
 .poll-line, .poll-names { position: relative; z-index: 1; }
-.poll-line { display: flex; justify-content: space-between; gap: 8px; font-size: 18px; }
+.poll-line { display: flex; justify-content: space-between; gap: 8px; font-size: 20px; }
 .poll-names { display: block; margin-top: 4px; font-size: 14px; color: var(--ink2); word-break: keep-all; }
 .offline-bar { flex: none; padding: 8px 14px; border-radius: 18px; background: #ffe3e3; color: #b3261e; border: 3px dashed #ff8a8a; text-align: center; }
 
@@ -288,7 +291,7 @@ input[type='checkbox'].switch:checked::after { transform: translateX(22px); }
   main.fullh { gap: 8px; }
   main.fullh > p.muted { display: none; }
   .chat-title { padding: 8px 14px; font-size: 17px; }
-  .banner { margin: 6px 10px 0; padding: 6px 12px; font-size: 16px; }
+  .banner { margin: 6px 10px 0; padding: 6px 12px; font-size: 18px; }
   .chat-log { padding: 10px; gap: 8px; }
   .emoji-row { padding: 6px 10px; gap: 6px; }
   .emoji { width: 44px; height: 44px; min-height: 44px; font-size: 22px; }

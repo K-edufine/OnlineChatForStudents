@@ -1,4 +1,6 @@
-import '@fontsource/jua/400.css'
+import '@fontsource/poor-story/400.css'
+import '@fontsource/nanum-gothic/700.css'
+import '@fontsource/nanum-gothic/800.css'
 import '@fontsource/black-han-sans/400.css'
 import './globals.css'
 export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' as const }

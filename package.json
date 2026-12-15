@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@fontsource/black-han-sans": "^5.3.1",
-    "@fontsource/jua": "^5.3.1",
+    "@fontsource/nanum-gothic": "^5.3.1",
+    "@fontsource/poor-story": "^5.3.1",
     "firebase": "^11.0.0",
     "next": "^15.0.0",
     "react": "^19.0.0",
