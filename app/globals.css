@@ -84,7 +84,7 @@ button {
 }
 button:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 #a9d0ff; }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
-button.primary { background: var(--pink); color: #fff; box-shadow: 0 5px 0 var(--pink-d); }
+button.primary { background: var(--pink); color: #fff; box-shadow: 0 5px 0 var(--pink-d); font-family: 'Nanum Gothic', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-weight: 800; }
 button.primary:active:not(:disabled) { box-shadow: 0 1px 0 var(--pink-d); }
 button.danger { background: #ffe0e0; color: var(--red); box-shadow: 0 5px 0 #ffbcbc; }
 button.danger:active:not(:disabled) { box-shadow: 0 1px 0 #ffbcbc; }
