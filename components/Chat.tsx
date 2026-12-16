@@ -26,15 +26,16 @@ function ImageBubble({ id, load, onOpen }: { id: string; load: (id: string) => P
 }
 
 export default function Chat({
-  title, messages, meUid, onSend, onHide, canHide, board, allowImages, onSendImage, getImage,
+  title, messages, meUid, onSend, onHide, canHide, board, frozen, allowImages, onSendImage, getImage,
 }: {
   title: string
   messages: Msg[]
   meUid: string
-  onSend: (text: string) => Promise<void> | void
+  onSend: (text: string, reply?: NonNullable<Msg['reply']>) => Promise<void> | void
   onHide?: (id: string) => void
   canHide?: boolean
   board?: Board
+  frozen?: boolean // 선생님이 이 방의 대화를 얼렸어요
   allowImages?: boolean
   onSendImage?: (dataUrl: string, kind: 'photo' | 'draw') => Promise<void>
   getImage?: (id: string) => Promise<string | null>
@@ -46,6 +47,8 @@ export default function Chat({
   const press = useRef<{ t: number; x: number; y: number } | null>(null)
   const longFired = useRef(false)
   const [sheet, setSheet] = useState<string | null>(null)
+  const [replyTo, setReplyTo] = useState<Msg | null>(null)
+  const [flash, setFlash] = useState<string | null>(null)
   const [polls, setPolls] = useState(false)
   const [history, setHistory] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -57,7 +60,8 @@ export default function Chat({
   // 도배 막기: 학생이 5초 안에 5번 보내면 10초 쉬어요 (선생님은 제한 없음)
   const stamps = useRef<number[]>([])
   const [lockLeft, setLockLeft] = useState(0)
-  const locked = lockLeft > 0 && !canHide
+  const iced = !!frozen && !canHide // 얼리기: 학생만 막혀요 (선생님은 말할 수 있어요)
+  const locked = (lockLeft > 0 && !canHide) || iced
   useEffect(() => {
     if (lockLeft <= 0) return
     const id = window.setTimeout(() => setLockLeft((n) => n - 1), 1000)
@@ -91,6 +95,15 @@ export default function Chat({
   }
   function endPress() { if (press.current) { clearTimeout(press.current.t); press.current = null } }
 
+  function jumpTo(id: string) {
+    const lg = log.current
+    const el = lg?.querySelector<HTMLElement>(`[data-mid="${CSS.escape(id)}"]`)
+    if (!lg || !el) return
+    stick.current = false
+    lg.scrollTo({ top: el.getBoundingClientRect().top - lg.getBoundingClientRect().top + lg.scrollTop - 12, behavior: 'smooth' })
+    setFlash(id); window.setTimeout(() => setFlash(null), 1400)
+  }
+
   const sheetMsg = sheet ? messages.find((m) => m.id === sheet) : undefined
   const latest = board?.notices[board.notices.length - 1]
   const unvoted = board ? board.polls.filter((p) => p.votes[board.uid] === undefined).length : 0
@@ -99,9 +112,10 @@ export default function Chat({
   async function send() {
     const t = text.trim()
     if (!t || locked) return
-    setText('')
+    const rp = replyTo
+    setText(''); setReplyTo(null)
     countSend()
-    try { await onSend(t) } catch { setText((cur) => cur || t) }
+    try { await onSend(t, rp ? { id: rp.id, num: rp.num, name: rp.name, text: rp.text.slice(0, 40) } : undefined) } catch { setText((cur) => cur || t); setReplyTo(rp) }
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -137,12 +151,22 @@ export default function Chat({
           const mine = m.uid === meUid
           const f = flavorOf(m.num)
           return (
-            <div key={m.id} className={'msg' + (mine ? ' mine' : '') + (m.num === 'T' ? ' teacher' : '')}>
+            <div key={m.id} data-mid={m.id} className={'msg' + (mine ? ' mine' : '') + (m.num === 'T' ? ' teacher' : '') + (flash === m.id ? ' flash' : '')}>
               <div className="who">{m.num === 'T' ? '👩‍🏫 ' : `${f.emoji} ${m.num}번 `}{m.name}</div>
               <div className={'bubble' + (m.img && !m.hidden ? ' imgb' : '')} style={m.num === 'T' ? undefined : { background: f.bg }}
                 onPointerDown={(e) => startPress(e, m)} onPointerMove={movePress} onPointerUp={endPress} onPointerCancel={endPress} onPointerLeave={endPress}
                 onContextMenu={(e) => { if (board) { e.preventDefault(); if (!m.hidden) setSheet(m.id) } }}
                 onClickCapture={(e) => { if (longFired.current) { e.stopPropagation(); e.preventDefault(); longFired.current = false } }}>
+                {m.reply && !m.hidden && (() => {
+                  const orig = messages.find((x) => x.id === m.reply!.id)
+                  const gone = orig?.hidden && !canHide
+                  return (
+                    <div className="quote" role="button" onClick={() => orig && jumpTo(m.reply!.id)}>
+                      <b>↩️ {m.reply.num && m.reply.num !== 'T' ? `${m.reply.num}번 ` : ''}{m.reply.num === 'T' ? '선생님' : m.reply.name}</b>
+                      <span>{gone ? '숨긴 메시지예요' : m.reply.text}</span>
+                    </div>
+                  )
+                })()}
                 {m.hidden && !canHide ? <i>선생님이 숨긴 메시지예요</i>
                   : m.hidden ? <s>{m.text}</s>
                   : m.img && getImage ? <ImageBubble id={m.id} load={getImage} onOpen={setZoom} />
@@ -181,9 +205,16 @@ export default function Chat({
           <button key={e} className="emoji" onClick={() => setText((t) => t + e)} aria-label={`그림말 ${e}`}>{e}</button>
         ))}
       </div>
+      {iced && <div className="ice-bar" role="status">❄️ 선생님이 대화를 멈췄어요. 잠깐 화면을 봐요</div>}
+      {replyTo && !iced && (
+        <div className="reply-bar">
+          <span>↩️ <b>{replyTo.num === 'T' ? '선생님' : `${replyTo.num}번 ${replyTo.name}`}</b>에게 답장: {replyTo.text.slice(0, 30)}</span>
+          <button className="link" onClick={() => setReplyTo(null)} aria-label="답장 취소">✕</button>
+        </div>
+      )}
       <div className="input-row">
         <input
-          value={text} maxLength={200} disabled={locked} placeholder={locked ? `너무 빨라요! ${lockLeft}초 쉬었다가 써요 ⏳` : '기분 좋은 말을 써요 🍦'}
+          value={text} maxLength={200} disabled={locked} placeholder={iced ? '❄️ 지금은 대화가 멈췄어요' : locked ? `너무 빨라요! ${lockLeft}초 쉬었다가 써요 ⏳` : replyTo ? '답장을 써요 ↩️' : '기분 좋은 말을 써요 🍦'}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) send() }}
         />
@@ -204,14 +235,17 @@ export default function Chat({
                 )
               })}
             </div>
-            {!sheetMsg.img && (
+            {!iced && (
+              <button style={{ width: '100%', marginBottom: 8 }} onClick={() => { setReplyTo(sheetMsg); setSheet(null) }}>↩️ 답장하기</button>
+            )}
+            {!sheetMsg.img && !iced && (
               <button className="primary" style={{ width: '100%' }} onClick={() => { board.postNotice(sheetMsg.text); setSheet(null) }}>📢 공지로 올리기</button>
             )}
             <button style={{ width: '100%', marginTop: 8 }} onClick={() => setSheet(null)}>닫기</button>
           </div>
         </div>
       )}
-      {polls && board && <PollPanel board={board} onClose={() => setPolls(false)} />}
+      {polls && board && <PollPanel board={board} canCreate={!iced} onClose={() => setPolls(false)} />}
       {history && board && (
         <div className="overlay" onClick={() => setHistory(false)}>
           <div className="sheet-card" onClick={(e) => e.stopPropagation()}>

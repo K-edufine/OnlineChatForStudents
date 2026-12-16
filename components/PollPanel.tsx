@@ -2,8 +2,8 @@
 import { useState } from 'react'
 import type { Board } from '@/lib/board'
 
-export default function PollPanel({ board, onClose }: { board: Board; onClose: () => void }) {
-  const [making, setMaking] = useState(board.polls.length === 0)
+export default function PollPanel({ board, onClose, canCreate = true }: { board: Board; onClose: () => void; canCreate?: boolean }) {
+  const [making, setMaking] = useState(canCreate && board.polls.length === 0)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [opts, setOpts] = useState(['', ''])
@@ -27,8 +27,9 @@ export default function PollPanel({ board, onClose }: { board: Board; onClose: (
           <span>🗳 투표</span>
           <button onClick={onClose} aria-label="닫기">닫기</button>
         </div>
-        {!making && <button className="primary" style={{ width: '100%' }} onClick={() => setMaking(true)}>➕ 새 투표 만들기</button>}
-        {making && (
+        {!canCreate && <div className="ice-bar" role="status">❄️ 얼어 있는 동안에는 새 투표를 만들 수 없어요. 투표는 할 수 있어요!</div>}
+        {canCreate && !making && <button className="primary" style={{ width: '100%' }} onClick={() => setMaking(true)}>➕ 새 투표 만들기</button>}
+        {canCreate && making && (
           <div className="poll-form">
             <label>제목</label>
             <input value={title} maxLength={30} placeholder="예: 점심 뭐 먹을까요?" onChange={(e) => setTitle(e.target.value)} />

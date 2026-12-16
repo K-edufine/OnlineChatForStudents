@@ -36,7 +36,7 @@ export function flavorOf(num: string) {
   return Number.isNaN(n) ? { emoji: '🍨', bg: '#dff0ff' } : FLAVORS[(n - 1 + FLAVORS.length * 10) % FLAVORS.length]
 }
 
-export type Msg = { id: string; uid: string; num: string; name: string; text: string; ts: number; hidden?: boolean; img?: boolean }
+export type Msg = { id: string; uid: string; num: string; name: string; text: string; ts: number; hidden?: boolean; img?: boolean; reply?: { id: string; num?: string; name: string; text: string } }
 
 export type Notice = { id: string; text: string; ts: number; by?: string; room?: string }
 export type Poll = {

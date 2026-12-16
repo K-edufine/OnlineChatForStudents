@@ -26,6 +26,7 @@ export default function StudentPage() {
   const [topics, setTopics] = useState<Record<string, string>>({})
   const [selfSelect, setSelfSelect] = useState(false)
   const [allowImages, setAllowImages] = useState(false)
+  const [frozenMap, setFrozenMap] = useState<Record<string, boolean>>({})
   const [connected, setConnected] = useState(true)
   const me = useRef({ num: '', name: '' })
   const statusRef = useRef<Status>(null)
@@ -77,7 +78,7 @@ export default function StudentPage() {
     const offMeta = onValue(ref(db, `rooms/${c}/meta`), (s) => {
       if (!s.exists()) { setStep('closed'); sessionStorage.removeItem('talkroom') }
       else {
-        setTopics(s.child('topics').val() ?? {}); setSelfSelect(s.child('selfSelect').val() === true); setAllowImages(s.child('allowImages').val() === true)
+        setTopics(s.child('topics').val() ?? {}); setSelfSelect(s.child('selfSelect').val() === true); setAllowImages(s.child('allowImages').val() === true); setFrozenMap(s.child('frozen').val() ?? {})
         if (s.child('requireApproval').val() !== true && !statusRef.current) autoEnter(c, user.uid) // 승인 요구가 꺼졌어요
       }
     }, () => {})
@@ -153,10 +154,15 @@ export default function StudentPage() {
       const u = user ?? (await signInAnonymously(auth)).user
       const meta = await get(ref(db, `rooms/${c}/meta`))
       if (!meta.exists() || meta.child('state').val() !== 'open') throw new Error('입장 코드가 맞는지 확인해 주세요.')
-      await set(ref(db, `rooms/${c}/students/${u.uid}/profile`), { num: n, name: nm, joinedAt: serverTimestamp() })
-      me.current = { num: n, name: nm }
+      // 탭을 닫았다 다시 열어 같은 코드로 들어오는 경우: 이미 들어와 있으면 이름을 다시 쓰지 않고 이어서 들어가요
+      const profRef = ref(db, `rooms/${c}/students/${u.uid}/profile`)
+      const prev = await get(profRef)
+      let myNum = n, myName = nm
+      if (prev.exists()) { myNum = String(prev.child('num').val() ?? n); myName = String(prev.child('name').val() ?? nm) }
+      else await set(profRef, { num: n, name: nm, joinedAt: serverTimestamp() })
+      me.current = { num: myNum, name: myName }
       await autoEnter(c, u.uid)
-      sessionStorage.setItem('talkroom', JSON.stringify({ code: c, num: n, name: nm }))
+      sessionStorage.setItem('talkroom', JSON.stringify({ code: c, num: myNum, name: myName }))
       setCode(c); setStep('wait')
     } catch (e: any) {
       const c = String(e?.code ?? '')
@@ -169,10 +175,10 @@ export default function StudentPage() {
     } finally { setBusy(false) }
   }
 
-  async function send(text: string) {
+  async function send(text: string, reply?: Msg['reply']) {
     if (!user || !room) return
     await push(ref(db, `rooms/${normalizeCode(code)}/messages/${room}`), {
-      uid: user.uid, num: me.current.num, name: me.current.name, text, ts: serverTimestamp(),
+      uid: user.uid, num: me.current.num, name: me.current.name, text, ts: serverTimestamp(), ...(reply ? { reply } : {}),
     })
   }
 
@@ -212,7 +218,7 @@ export default function StudentPage() {
             ))}
           </div>
         )}
-        <Chat title={title} messages={messages} meUid={user?.uid ?? ''} onSend={send} board={board}
+        <Chat title={title} messages={messages} meUid={user?.uid ?? ''} onSend={send} board={board} frozen={frozenMap[room ?? 'all'] === true}
           allowImages={allowImages} onSendImage={sendImage} getImage={getImage} />
         <p className="muted" style={{ fontSize: 13, textAlign: 'center', margin: 0 }}>공손한 표현과 그림말을 사용해요. 선생님도 함께 보고 있어요.</p>
       </main>

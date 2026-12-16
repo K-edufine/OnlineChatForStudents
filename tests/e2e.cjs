@@ -75,6 +75,11 @@ async function main() {
   // 학생 새로고침 -> 이어서 입장
   await s1.reload(); await s1.waitForSelector('.chat'); await s1.waitForSelector('text=안녕하세요!😊')
   console.log('student reload resumes')
+  // 탭을 닫았다 다시 열어(세션 정보 없음) 같은 코드로 들어와도 오류 없이 이어진다
+  await s1.evaluate(() => sessionStorage.clear()); await s1.goto(BASE)
+  await s1.fill('input[placeholder="ABC123"]', code); await s1.fill('input[placeholder="7"]', '7'); await s1.fill('input[placeholder="지우"]', '지우')
+  await s1.click('text=들어가기'); await s1.waitForSelector('.chat', { timeout: 8000 })
+  console.log('re-entry after closing tab resumes')
 
   // ===== 2단계: 모둠 =====
   // s2 재입장 + 승인
@@ -252,6 +257,34 @@ async function main() {
   await t.click('.title-btn'); await t.click('text=투표 지우기'); await t.waitForSelector('.poll', { state: 'detached' })
   await t.click('.sheet-head button')
   console.log('teacher deletes poll ok')
+
+  // 답장
+  await longPress(s2, '반응 테스트'); await s2.click('text=답장하기')
+  await s2.waitForSelector('.reply-bar:has-text("반응 테스트")')
+  await s2.fill('.input-row input', '답장입니다'); await s2.press('.input-row input', 'Enter')
+  await s1.waitForSelector('.msg:has-text("답장입니다") .quote:has-text("반응 테스트")')
+  await t.waitForSelector('.msg:has-text("답장입니다") .quote:has-text("반응 테스트")', { state: 'attached' })
+  assert.equal(await s2.locator('.reply-bar').count(), 0, 'reply bar closes after send')
+  await s1.locator('.msg:has-text("답장입니다") .quote').click()
+  await s1.waitForSelector('.msg.flash')
+  console.log('reply ok')
+
+  // 대화 얼리기: 전체 -> 방별
+  await t.getByLabel('대화 얼리기').check()
+  await s1.waitForSelector('.ice-bar'); await s2.waitForSelector('.ice-bar')
+  assert.equal(await s1.locator('.input-row input').isDisabled(), true)
+  assert.equal(await t.locator('.input-row input').isDisabled(), false, 'teacher can talk while frozen')
+  await s1.locator('.msg:has-text("반응 테스트") .react').first().click() // 반응은 허용
+  await sendAs(t, '얼린 동안 선생님 말씀'); await s1.waitForSelector('text=얼린 동안 선생님 말씀')
+  await longPress(s1, '반응 테스트'); assert.equal(await s1.locator('text=공지로 올리기').count(), 0, 'no notice while frozen')
+  assert.equal(await s1.locator('text=답장하기').count(), 0); await s1.click('text=닫기')
+  await t.getByLabel('대화 얼리기').uncheck()
+  await s1.waitForSelector('.ice-bar', { state: 'detached' }); assert.equal(await s1.locator('.input-row input').isDisabled(), false)
+  await t.locator('.room-card', { hasText: '전체방' }).getByRole('button', { name: /얼리기/ }).click() // 방별
+  await s2.waitForSelector('.ice-bar'); await s1.waitForSelector('.ice-bar')
+  await t.locator('.room-card', { hasText: '전체방' }).getByRole('button', { name: /녹이기/ }).click()
+  await s2.waitForSelector('.ice-bar', { state: 'detached' })
+  console.log('freeze ok (all + per-room, reactions allowed, teacher exempt)')
 
   // 도배 제한: 5초에 5개 -> 10초 쉬기 (교사는 제한 없음)
   await s3.waitForTimeout(5500) // 앞서 보낸 글이 5초 창에서 빠지도록

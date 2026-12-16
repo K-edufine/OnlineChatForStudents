@@ -11,7 +11,7 @@ import Chat from '@/components/Chat'
 import { useBoard } from '@/lib/board'
 
 type Stu = { profile?: { num: string; name: string }; status?: { approved: boolean; room: string } }
-type Meta = { state?: string; phase?: string; selfSelect?: boolean; allowImages?: boolean; requireApproval?: boolean; topics?: Record<string, string> }
+type Meta = { state?: string; phase?: string; selfSelect?: boolean; allowImages?: boolean; requireApproval?: boolean; frozen?: Record<string, boolean>; topics?: Record<string, string> }
 const DAY = 24 * 60 * 60 * 1000
 const GROUP_KEYS = ['g1', 'g2', 'g3', 'g4', 'g5']
 const ALL_KEYS = ['all', ...GROUP_KEYS]
@@ -204,8 +204,8 @@ export default function TeacherPage() {
     setNotice('')
   }
   const clearNotice = () => { if (confirm('공지 기록을 모두 지울까요? (학생들의 지난 공지도 함께 사라져요)')) remove(ref(db, `rooms/${code}/notices`)) }
-  const sendT = async (text: string) => {
-    await push(ref(db, `rooms/${code}/messages/${focus}`), { uid: user!.uid, num: 'T', name: '선생님', text, ts: serverTimestamp() })
+  const sendT = async (text: string, reply?: Msg['reply']) => {
+    await push(ref(db, `rooms/${code}/messages/${focus}`), { uid: user!.uid, num: 'T', name: '선생님', text, ts: serverTimestamp(), ...(reply ? { reply } : {}) })
   }
   // 숨기기: 사진 메시지는 사진 데이터도 함께 지워서 학생들이 받아볼 수 없게 해요
   const hide = async (id: string) => {
@@ -213,6 +213,10 @@ export default function TeacherPage() {
     await set(ref(db, `rooms/${code}/messages/${focus}/${id}/hidden`), true)
     if (m?.img) await remove(ref(db, `rooms/${code}/images/${focus}/${id}`))
   }
+  // 대화 얼리기: 전체 또는 방별. 얼리면 학생은 글·사진·공지를 못 올려요 (반응·투표는 가능)
+  const isFrozen = (k: string) => meta.frozen?.[k] === true
+  const toggleFreezeAll = (v: boolean) => set(ref(db, `rooms/${code}/meta/frozen`), Object.fromEntries(ALL_KEYS.map((k) => [k, v])))
+  const toggleFreezeRoom = (k: string) => set(ref(db, `rooms/${code}/meta/frozen/${k}`), !isFrozen(k))
   const toggleApproval = (v: boolean) => set(ref(db, `rooms/${code}/meta/requireApproval`), v)
   const toggleImages = (v: boolean) => set(ref(db, `rooms/${code}/meta/allowImages`), v)
   async function sendImageT(dataUrl: string, kind: 'photo' | 'draw') {
@@ -237,7 +241,7 @@ export default function TeacherPage() {
       out.push(`==== ${k === 'all' ? '전체방' : `${k.slice(1)}모둠 · ${topics[k] ?? k}`} (${rows.length}개) ====`)
       for (const m of rows) {
         const t = new Date(m.ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
-        out.push(`[${t}] ${m.num === 'T' ? '' : m.num + '번 '}${m.name}: ${m.text}${m.hidden ? '  (숨김 처리됨)' : ''}`)
+        out.push(`[${t}] ${m.num === 'T' ? '' : m.num + '번 '}${m.name}: ${m.text}${m.reply ? `  (↩ ${m.reply.num && m.reply.num !== 'T' ? m.reply.num + '번 ' : ''}${m.reply.name}에게 답장)` : ''}${m.hidden ? '  (숨김 처리됨)' : ''}`)
       }
       out.push('')
     }
@@ -291,6 +295,11 @@ export default function TeacherPage() {
           <label className="switch-row" style={{ margin: 0 }}>
             <input type="checkbox" className="switch" checked={meta.requireApproval === true} onChange={(e) => toggleApproval(e.target.checked)} />
             입장 승인 받기
+          </label>
+          <label className="switch-row" style={{ margin: 0 }}>
+            <input type="checkbox" className="switch" aria-label="대화 얼리기"
+              checked={['all', ...(live ? activeKeys : [])].every(isFrozen)} onChange={(e) => toggleFreezeAll(e.target.checked)} />
+            ❄️ 대화 얼리기
           </label>
           <button onClick={download}>💾 대화 내려받기</button>
           <button className="danger" onClick={closeRoom}>🔒 방 닫기</button>
@@ -380,9 +389,11 @@ export default function TeacherPage() {
       <h2 style={{ margin: '8px 0' }}>👀 모든 방 보기</h2>
       <div className="grid" style={{ marginBottom: 16 }}>
         {['all', ...(live ? activeKeys : [])].map((k) => (
-          <div key={k} role="button" tabIndex={0} className={'room-card' + (focus === k ? ' active' : '')}
+          <div key={k} role="button" tabIndex={0} className={'room-card' + (focus === k ? ' active' : '') + (isFrozen(k) ? ' iced' : '')}
             onClick={() => setFocus(k)} onKeyDown={(e) => { if (e.key === 'Enter') setFocus(k) }}>
-            <h3>{roomLabel(k)} <span className="muted">· {countIn(k)}명</span></h3>
+            <h3>{roomLabel(k)} <span className="muted">· {countIn(k)}명</span>
+              <button className={'ice-toggle' + (isFrozen(k) ? ' on' : '')} aria-label={`${roomLabel(k)} ${isFrozen(k) ? '녹이기' : '얼리기'}`}
+                onClick={(e) => { e.stopPropagation(); toggleFreezeRoom(k) }}>{isFrozen(k) ? '❄️ 녹이기' : '❄️ 얼리기'}</button></h3>
             <div className="mini-log">
               {(msgs[k] ?? []).slice(-5).map((m) => (
                 <div className="mini-line" key={m.id}>
@@ -399,7 +410,7 @@ export default function TeacherPage() {
         key={focus}
         title={`💬 ${roomLabel(focus)} (교사 · 끼어들기 가능)`}
         messages={msgs[focus] ?? []} meUid={user.uid} onSend={sendT} onHide={hide} canHide
-        allowImages onSendImage={sendImageT} getImage={getImageT} board={board}
+        allowImages onSendImage={sendImageT} getImage={getImageT} board={board} frozen={isFrozen(focus)}
       />
     </main>
   )

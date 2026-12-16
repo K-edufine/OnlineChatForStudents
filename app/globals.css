@@ -274,6 +274,22 @@ input[type='checkbox'].switch:checked::after { transform: translateX(22px); }
 .poll-names { display: block; margin-top: 4px; font-size: 14px; color: var(--ink2); word-break: keep-all; }
 .offline-bar { flex: none; padding: 8px 14px; border-radius: 18px; background: #ffe3e3; color: #b3261e; border: 3px dashed #ff8a8a; text-align: center; }
 
+
+/* 답장 · 얼리기 */
+.quote { display: block; margin: 0 0 6px; padding: 6px 10px; border-left: 4px solid var(--pink); border-radius: 10px; background: rgba(255, 255, 255, 0.65); font-size: 17px; cursor: pointer; color: var(--ink); }
+.quote b { display: block; font-size: 14px; color: var(--pink-d); }
+.quote span { display: block; color: var(--ink2); word-break: break-word; }
+.msg.teacher .quote { background: rgba(255, 255, 255, 0.85); }
+.msg.flash .bubble { animation: flash 1.2s ease; }
+@keyframes flash { 0%, 60% { box-shadow: 0 0 0 5px var(--yellow); } 100% { box-shadow: 0 3px 0 rgba(59, 42, 71, 0.1); } }
+.reply-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 14px; background: #fff3b0; border-top: 3px dashed var(--yellow); font-size: 18px; color: #7a5a00; }
+.reply-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ice-bar { padding: 8px 14px; text-align: center; background: #dff0ff; color: var(--blue-d); border-top: 3px dashed #8cc8ff; }
+.sheet-card .ice-bar { border: 3px dashed #8cc8ff; border-radius: 18px; margin-bottom: 10px; }
+.room-card.iced { border-color: #8cc8ff; background: #f1f9ff; }
+.ice-toggle { margin-left: 8px; min-height: 30px; padding: 0 10px; font-size: 14px; background: #fff; }
+.ice-toggle.on { background: #cfe9ff; }
+
 /* 태블릿(갤럭시 탭) */
 @media (min-width: 600px) {
   .swatch { width: 44px; height: 44px; min-height: 44px; }

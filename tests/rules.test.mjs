@@ -289,6 +289,51 @@ test('말풍선 반응: 자기 이름으로 5가지만, 자기 방에서만', as
   await assertFails(stu('s23').ref(`rooms/${C}/reactions/all`).get())
 })
 
+test('얼리기: 얼린 방에서는 학생 글·사진·공지·투표 만들기가 막히고, 반응·투표하기는 된다', async () => {
+  const D = `rooms/${C}`
+  await assertSucceeds(teacher().ref(`${D}/meta/allowImages`).set(true))
+  // 투표와 메시지를 미리 만들어 둔다
+  const poll = { title: '얼림 전', options: ['가', '나'], uid: 's20', by: '20번 하늘', ts: SV }
+  const pk = newKey(stu('s20'), `${D}/polls/all`)
+  await assertSucceeds(stu('s20').ref(`${D}/polls/all/${pk}`).set(poll))
+  const m = (await stu('s20').ref(`${D}/messages/all`).push(msg('s20', '얼리기 전 글', '20', '하늘'))).key
+  // all 방만 얼린다
+  await assertSucceeds(teacher().ref(`${D}/meta/frozen`).set({ all: true }))
+  await assertFails(stu('s20').ref(`${D}/messages/all`).push(msg('s20', '얼었는데 쓴다', '20', '하늘')))
+  const ik = newKey(stu('s20'), `${D}/images/all`)
+  await assertFails(stu('s20').ref(`${D}/images/all/${ik}`).set(JPG()))
+  await assertFails(stu('s20').ref(`${D}/notices`).push({ text: '얼린 공지', ts: SV, by: '20번 하늘', room: 'all' }))
+  const pk2 = newKey(stu('s20'), `${D}/polls/all`)
+  await assertFails(stu('s20').ref(`${D}/polls/all/${pk2}`).set({ ...poll, title: '얼린 투표' }))
+  // 반응과 투표하기는 허용
+  await assertSucceeds(stu('s22').ref(`${D}/reactions/all/${m}/s22`).set('up'))
+  await assertSucceeds(stu('s22').ref(`${D}/votes/all/${pk}/s22`).set({ i: 1, by: '22번 바다' }))
+  // 교사는 얼려도 말할 수 있다
+  await assertSucceeds(teacher().ref(`${D}/messages/all`).push({ uid: 't1', num: 'T', name: '선생님', text: '선생님은 말해요', ts: SV }))
+  // 다른 방(g1)은 얼리지 않았으므로 영향 없음: 모둠 방 학생은 쓸 수 있다
+  await assertSucceeds(teacher().ref(`${D}/students/s24`).set({ profile: { num: '24', name: '별', joinedAt: SV }, status: { approved: true, room: 'g1' } }))
+  await assertSucceeds(stu('s24').ref(`${D}/messages/g1`).push(msg('s24', '모둠은 계속해요', '24', '별')))
+  // 모둠 방도 얼리면 막힌다. 형식에 맞지 않는 값은 거부
+  await assertSucceeds(teacher().ref(`${D}/meta/frozen/g1`).set(true))
+  await assertFails(stu('s24').ref(`${D}/messages/g1`).push(msg('s24', '모둠도 얼음', '24', '별')))
+  await assertFails(teacher().ref(`${D}/meta/frozen/g9`).set(true))
+  await assertFails(stu('s20').ref(`${D}/meta/frozen/all`).set(false)) // 학생은 못 푼다
+  // 풀면 다시 쓸 수 있다
+  await assertSucceeds(teacher().ref(`${D}/meta/frozen`).set({ all: false, g1: false }))
+  await assertSucceeds(stu('s20').ref(`${D}/messages/all`).push(msg('s20', '풀렸어요', '20', '하늘')))
+  await assertSucceeds(stu('s24').ref(`${D}/messages/g1`).push(msg('s24', '모둠도 풀렸어요', '24', '별')))
+  await assertSucceeds(teacher().ref(`${D}/polls/all/${pk}`).remove())
+})
+
+test('답장: 인용(reply) 형식을 지켜야 하고 40자까지', async () => {
+  const D = `rooms/${C}`
+  const r = { id: '-abc', num: '7', name: '지우', text: '원래 글' }
+  await assertSucceeds(stu('s20').ref(`${D}/messages/all`).push({ ...msg('s20', '답장이에요', '20', '하늘'), reply: r }))
+  await assertFails(stu('s20').ref(`${D}/messages/all`).push({ ...msg('s20', '긴 인용', '20', '하늘'), reply: { ...r, text: 'a'.repeat(41) } }))
+  await assertFails(stu('s20').ref(`${D}/messages/all`).push({ ...msg('s20', '인용 id 없음', '20', '하늘'), reply: { name: '지우', text: 'x' } }))
+  await assertFails(stu('s20').ref(`${D}/messages/all`).push({ ...msg('s20', '이상한 필드', '20', '하늘'), reply: { ...r, evil: 1 } }))
+})
+
 test('방 닫기(교사 삭제) 후 데이터가 사라진다', async () => {
   await assertSucceeds(teacher().ref(`rooms/${C}`).remove())
   const snap = await teacher().ref(`rooms/${C}`).get()
