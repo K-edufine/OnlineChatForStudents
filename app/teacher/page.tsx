@@ -386,7 +386,11 @@ export default function TeacherPage() {
         </tbody></table>
       </div>
 
-      <h2 style={{ margin: '8px 0' }}>👀 모든 방 보기</h2>
+      <div className="row" style={{ alignItems: 'center' }}>
+        <h2 style={{ margin: '8px 0' }}>👀 모든 방 보기</h2>
+        <span className="spacer" />
+        <button onClick={() => window.open(`/teacher/popup/?room=${focus}`, 'talkroom-popup', 'width=560,height=860')}>🪟 채팅창 팝업</button>
+      </div>
       <div className="grid" style={{ marginBottom: 16 }}>
         {['all', ...(live ? activeKeys : [])].map((k) => (
           <div key={k} role="button" tabIndex={0} className={'room-card' + (focus === k ? ' active' : '') + (isFrozen(k) ? ' iced' : '')}

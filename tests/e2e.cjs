@@ -286,6 +286,16 @@ async function main() {
   await s2.waitForSelector('.ice-bar', { state: 'detached' })
   console.log('freeze ok (all + per-room, reactions allowed, teacher exempt)')
 
+  // 채팅창 팝업(교사): 별도 창에서 같은 대화를 보고, 거기서 말하면 학생에게 간다
+  const [pop] = await Promise.all([t.waitForEvent('popup'), t.getByRole('button', { name: '채팅창 팝업' }).click()])
+  await pop.waitForSelector('.chat .msg:has-text("반응 테스트")')
+  assert.equal(await pop.locator('.popup-bar').count(), 1)
+  await pop.fill('.input-row input', '팝업에서 보내요'); await pop.press('.input-row input', 'Enter')
+  await s1.waitForSelector('.msg:has-text("팝업에서 보내요")')
+  await s2.waitForSelector('.msg:has-text("팝업에서 보내요")')
+  await pop.close()
+  console.log('teacher popup ok')
+
   // 도배 제한: 5초에 5개 -> 10초 쉬기 (교사는 제한 없음)
   await s3.waitForTimeout(5500) // 앞서 보낸 글이 5초 창에서 빠지도록
   // 사람이 다다닥 치는 속도를 흉내 내요(브라우저 안에서 빠르게 5번)
